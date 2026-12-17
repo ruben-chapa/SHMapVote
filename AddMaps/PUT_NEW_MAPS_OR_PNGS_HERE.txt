@@ -1,0 +1,7 @@
+Drop new map files (.ut2 or .ut2.uz2) and/or screenshots (.png, .jpg, .bmp, .tga) into this folder,
+then double-click ..\add_maps.bat!
+
+Tips:
+- For .ut2 / .ut2.uz2 files, screenshots are extracted automatically from inside the map file.
+- For images (.png/.jpg/etc.), name the file the same as the map (for example: CTF-MyNewMap.png).
+- If both a .ut2 and a .png exist for the same map name, your .png overrides the embedded screenshot.

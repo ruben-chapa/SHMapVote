@@ -1,0 +1,23 @@
+# Compiled UT2004 binaries & redirect archives (released via GitHub Releases)
+*.u
+*.uz2
+*.ucl
+*.utx
+*.dds
+
+# Generated staging, packs, and screenshots
+dist/
+test_screenshots/
+_ref_*/
+_tmp_*/
+__pycache__/
+*.pyc
+
+# Drop-folder user maps/images
+AddMaps/*.ut2
+AddMaps/*.uz2
+AddMaps/*.png
+AddMaps/*.jpg
+AddMaps/*.jpeg
+AddMaps/*.bmp
+AddMaps/*.tga

@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BUNDLE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUNDLE_SYS="$BUNDLE_DIR/System"
+BUNDLE_REDIRECT="$BUNDLE_DIR/Redirect"
+
+SERVER_DIR=""
+INI_NAME="UT2004.ini"
+REDIRECT_DIR=""
+UNINSTALL=0
+DRY_RUN=0
+ASSUME_YES=0
+
+usage() {
+  cat <<EOF
+SH Visual Map Picker - Linux Server Installer
+Usage: $0 [--server-dir <path>] [--ini <UT2004.ini>] [--redirect-dir <path>] [--uninstall] [--dry-run] [--yes]
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --server-dir)   SERVER_DIR="${2:-}"; shift 2 ;;
+    --ini)          INI_NAME="${2:-}"; shift 2 ;;
+    --redirect-dir) REDIRECT_DIR="${2:-}"; shift 2 ;;
+    --uninstall)    UNINSTALL=1; shift ;;
+    --dry-run)      DRY_RUN=1; shift ;;
+    --yes|-y)       ASSUME_YES=1; shift ;;
+    -h|--help)      usage; exit 0 ;;
+    *)              echo "Unknown option: $1" >&2; usage; exit 1 ;;
+  esac
+done
+
+detect_server_dir() {
+  if [[ -n "$SERVER_DIR" ]]; then
+    echo "$SERVER_DIR"
+    return
+  fi
+  local candidates=("$(pwd)" "$(dirname "$BUNDLE_DIR")" "/opt/ut2004" "$HOME/ut2004")
+  for c in "${candidates[@]}"; do
+    if [[ -f "$c/System/$INI_NAME" ]]; then
+      echo "$c"
+      return
+    fi
+  done
+  if [[ "$ASSUME_YES" -eq 1 ]]; then
+    echo "Error: Could not auto-detect UT2004 server directory. Pass --server-dir <path>." >&2
+    exit 1
+  fi
+  read -r -p "Enter your UT2004 server root directory (containing System/$INI_NAME): " prompted
+  if [[ -z "$prompted" ]]; then
+    echo "Error: No server directory provided." >&2
+    exit 1
+  fi
+  echo "$prompted"
+}
+
+TARGET_ROOT="$(detect_server_dir)"
+TARGET_SYS="$TARGET_ROOT/System"
+TARGET_INI="$TARGET_SYS/$INI_NAME"
+
+if [[ ! -d "$TARGET_SYS" ]]; then
+  echo "Error: Missing System directory: $TARGET_SYS" >&2
+  exit 1
+fi
+if [[ ! -f "$TARGET_INI" ]]; then
+  echo "Error: Missing INI file: $TARGET_INI" >&2
+  exit 1
+fi
+
+echo "=========================================="
+if [[ "$UNINSTALL" -eq 1 ]]; then
+  echo " SH Visual Map Picker - Server Uninstall"
+else
+  echo " SH Visual Map Picker - Server Installer"
+fi
+echo "=========================================="
+echo "Target Server : $TARGET_ROOT"
+echo "Target INI    : $TARGET_INI"
+if [[ "$DRY_RUN" -eq 1 ]]; then
+  echo "Mode          : DRY RUN (no files will be modified)"
+fi
+
+if [[ "$ASSUME_YES" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
+  read -r -p "Proceed? [Y/n] " ans
+  if [[ -n "$ans" && ! "$ans" =~ ^[Yy]$ ]]; then
+    echo "Cancelled."
+    exit 0
+  fi
+fi
+
+patch_ini() {
+  local ini_path="$1"
+  local remove_mode="$2"
+  local tmp_file
+  tmp_file="$(mktemp)"
+
+  awk -v remove_mode="$remove_mode" '
+    BEGIN {
+      req[1] = "ServerActors=SHMapVote_v1.SHMapVoteServerActor"
+      req[2] = "ServerPackages=SHMapVote_v1"
+      req[3] = "ServerPackages=SHMapPack_Bow_v1"
+      in_eng = 0
+      found_eng = 0
+      eol = "\n"
+    }
+    NR == 1 && /\r$/ { eol = "\r\n" }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      t = line
+      gsub(/^[ \t]+|[ \t]+$/, "", t)
+      tl = tolower(t)
+
+      if (t ~ /^\[.*\]$/) {
+        if (in_eng == 1) {
+          if (remove_mode == 0) {
+            for (k = 1; k <= 3; k++) {
+              if (!(tolower(req[k]) in seen)) {
+                printf "%s%s", req[k], eol
+              }
+            }
+          }
+          in_eng = 0
+        }
+        if (tl == "[engine.gameengine]") {
+          in_eng = 1
+          found_eng = 1
+          delete seen
+        }
+        printf "%s%s", line, eol
+        next
+      }
+
+      if (in_eng == 1) {
+        if (remove_mode == 1) {
+          skip = 0
+          for (k = 1; k <= 3; k++) {
+            if (tl == tolower(req[k])) { skip = 1; break }
+          }
+          if (skip == 1) next
+        }
+        if (tl != "") seen[tl] = 1
+      }
+      printf "%s%s", line, eol
+    }
+    END {
+      if (in_eng == 1 && remove_mode == 0) {
+        for (k = 1; k <= 3; k++) {
+          if (!(tolower(req[k]) in seen)) {
+            printf "%s%s", req[k], eol
+          }
+        }
+      } else if (found_eng == 0 && remove_mode == 0) {
+        printf "%s[Engine.GameEngine]%s", eol, eol
+        for (k = 1; k <= 3; k++) {
+          printf "%s%s", req[k], eol
+        }
+      }
+    }
+  ' "$ini_path" > "$tmp_file"
+
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    local stamp bak
+    stamp="$(date +%Y%m%d_%H%M%S)"
+    bak="${ini_path}.bak.${stamp}"
+    cp -p "$ini_path" "$bak"
+    mv "$tmp_file" "$ini_path"
+    echo "Backup saved  : $bak"
+  else
+    rm -f "$tmp_file"
+  fi
+}
+
+PKG_FILES=("SHMapVote_v1.u" "SHMapVote_v1.ucl" "SHMapPack_Bow_v1.u")
+
+if [[ "$UNINSTALL" -eq 1 ]]; then
+  patch_ini "$TARGET_INI" 1
+  echo "[1/2] Removed SHMapVote entries from $INI_NAME"
+  for f in "${PKG_FILES[@]}"; do
+    if [[ -f "$TARGET_SYS/$f" ]]; then
+      [[ "$DRY_RUN" -eq 0 ]] && rm -f "$TARGET_SYS/$f"
+      echo "      Removed $TARGET_SYS/$f"
+    fi
+  done
+  echo "[2/2] Uninstall complete. (System/SHMapVote.ini preserved.)"
+  exit 0
+fi
+
+for f in "${PKG_FILES[@]}"; do
+  if [[ ! -f "$BUNDLE_SYS/$f" ]]; then
+    echo "Error: Missing bundle file: $BUNDLE_SYS/$f" >&2
+    exit 1
+  fi
+  [[ "$DRY_RUN" -eq 0 ]] && cp -f "$BUNDLE_SYS/$f" "$TARGET_SYS/$f"
+  echo "[1/3] Copied $f -> $TARGET_SYS/$f"
+done
+
+if [[ ! -f "$TARGET_SYS/SHMapVote.ini" ]]; then
+  [[ "$DRY_RUN" -eq 0 ]] && cp -f "$BUNDLE_SYS/SHMapVote.ini" "$TARGET_SYS/SHMapVote.ini"
+  echo "      Created default config -> $TARGET_SYS/SHMapVote.ini"
+else
+  echo "      Preserved existing config -> $TARGET_SYS/SHMapVote.ini"
+fi
+
+patch_ini "$TARGET_INI" 0
+echo "[2/3] Updated [Engine.GameEngine] in $INI_NAME"
+
+if [[ -n "$REDIRECT_DIR" ]]; then
+  [[ "$DRY_RUN" -eq 0 ]] && mkdir -p "$REDIRECT_DIR"
+  for uz in "SHMapVote_v1.u.uz2" "SHMapPack_Bow_v1.u.uz2"; do
+    [[ "$DRY_RUN" -eq 0 ]] && cp -f "$BUNDLE_REDIRECT/$uz" "$REDIRECT_DIR/$uz"
+    echo "[3/3] Copied $uz -> $REDIRECT_DIR/$uz"
+  done
+else
+  redirect_url="$(awk '
+    /^\[.*\]$/ { in_h = (tolower($0) ~ /^\[ipdrv\.httpdownload\]/); next }
+    in_h && /^[Rr]edirect[Tt]o[Uu][Rr][Ll]=/ { sub(/^[^=]*=/, ""); gsub(/\r/, ""); print; exit }
+  ' "$TARGET_INI" || true)"
+  echo "[3/3] Redirect upload reminder:"
+  [[ -n "$redirect_url" ]] && echo "      Detected RedirectToURL = $redirect_url"
+  echo "      Upload these 2 files from Redirect/ to your HTTP redirect:"
+  echo "        - Redirect/SHMapVote_v1.u.uz2"
+  echo "        - Redirect/SHMapPack_Bow_v1.u.uz2"
+fi
+
+echo ""
+echo "Done! Restart your UT2004 server to activate the SH Visual Map Picker."
