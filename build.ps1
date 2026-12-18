@@ -41,10 +41,10 @@ if (-not $SkipPack) {
         throw "build_pack.py failed with exit code $LASTEXITCODE"
     }
 } else {
-    Write-Host "[1/4] Skipping pack generation (-SkipPack)." -ForegroundColor DarkGray
-    if (-not (Test-Path (Join-Path $RootDir "SHMapVote_v2\Textures\WhiteTex.dds"))) {
-        New-Item -ItemType Directory -Force -Path (Join-Path $RootDir "SHMapVote_v2\Textures") | Out-Null
-        Copy-Item -Path (Join-Path $RootDir "SHMapVote_v1\Textures\*.dds") -Destination (Join-Path $RootDir "SHMapVote_v2\Textures") -Force
+    Write-Host "[1/4] Generating UI textures only (-SkipPack)..." -ForegroundColor Cyan
+    python (Join-Path $SHDir "tools\build_pack.py") --ui-tex-only
+    if ($LASTEXITCODE -ne 0) {
+        throw "build_pack.py --ui-tex-only failed with exit code $LASTEXITCODE"
     }
 }
 

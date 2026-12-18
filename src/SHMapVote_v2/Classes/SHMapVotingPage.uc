@@ -1,5 +1,6 @@
 class SHMapVotingPage extends MapVotingPage;
 
+var automated SHMapRateBar      rb_RateBar;
 var automated GUILabel          l_SearchLabel;
 var automated SHSearchEditBox   eb_Search;
 var automated GUIButton         b_ClearSearch;
@@ -9,9 +10,6 @@ var automated GUILabel          l_Count;
 var automated SHMapCardGrid     g_MapGrid;
 var automated GUIVertScrollBar  sb_Grid;
 var automated GUILabel          l_SelectedInfo;
-var automated GUILabel          l_RateCurrent;
-var automated GUIButton         b_RateUp;
-var automated GUIButton         b_RateDown;
 
 var int CurrentGameConfigIdx;
 var int SortMode; // 0=A-Z, 1=Most Played, 2=Least Played, 3=Seq, 4=Votes
@@ -42,18 +40,18 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     if ( lb_VoteCountListBox != None )
     {
         lb_VoteCountListBox.WinLeft = 0.020000;
-        lb_VoteCountListBox.WinTop = 0.048000;
+        lb_VoteCountListBox.WinTop = 0.046000;
         lb_VoteCountListBox.WinWidth = 0.960000;
-        lb_VoteCountListBox.WinHeight = 0.102000;
+        lb_VoteCountListBox.WinHeight = 0.088000;
     }
 
     // Toolbar gametype dropdown
     if ( co_GameType != None )
     {
         co_GameType.WinLeft = 0.020000;
-        co_GameType.WinTop = 0.158000;
+        co_GameType.WinTop = 0.211000;
         co_GameType.WinWidth = 0.300000;
-        co_GameType.WinHeight = 0.035000;
+        co_GameType.WinHeight = 0.034000;
         co_GameType.CaptionWidth = 0.380000;
         co_GameType.bBoundToParent = True;
         co_GameType.bScaleToParent = True;
@@ -70,7 +68,8 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
         f_Chat.bScaleToParent = True;
     }
 
-    // Hook grid + scrollbar + search delegates
+    // Hook grid + scrollbar + search + rating bar delegates
+    rb_RateBar.OnRateSelected = SubmitRate;
     g_MapGrid.MyScrollBar = sb_Grid;
     g_MapGrid.OnSelectionChanged = HandleGridSelectionChanged;
     g_MapGrid.OnCardDoubleClicked = HandleCardDoubleClicked;
@@ -84,8 +83,6 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     b_ClearSearch.OnClick = ClearSearchClicked;
     b_Sort.OnClick = SortButtonClicked;
     b_Cols.OnClick = ColsButtonClicked;
-    b_RateUp.OnClick = RateUpClicked;
-    b_RateDown.OnClick = RateDownClicked;
 
     UpdateSortCaption();
     UpdateColsCaption();
@@ -241,39 +238,18 @@ event Timer()
 function UpdateRateUI()
 {
     local string LabelMap;
+    local Texture PrevTex;
+    local int PU, PV, PUL, PVL;
 
     LabelMap = CachedCurrentMap;
-    if ( LabelMap == "" )
+    if ( LabelMap == "" && PlayerOwner() != None )
         LabelMap = PlayerOwner().GetURLMap(False);
-    if ( Len(LabelMap) > 18 )
-        LabelMap = Left(LabelMap, 16) $ "..";
 
-    if ( LabelMap != "" )
-        l_RateCurrent.Caption = "Rate " $ LabelMap $ ":";
+    rb_RateBar.SetMapInfo(LabelMap, LocalRatingVote);
+    if ( LabelMap != "" && g_MapGrid != None && g_MapGrid.GetPreviewForMapName(LabelMap, PrevTex, PU, PV, PUL, PVL) )
+        rb_RateBar.SetMapPreview(PrevTex, PU, PV, PUL, PVL);
     else
-        l_RateCurrent.Caption = "Rate map:";
-
-    if ( LocalRatingVote == 1 )
-        b_RateUp.Caption = "[ Liked ]";
-    else
-        b_RateUp.Caption = "Thumbs Up";
-
-    if ( LocalRatingVote == -1 )
-        b_RateDown.Caption = "[ Disliked ]";
-    else
-        b_RateDown.Caption = "Thumbs Down";
-}
-
-function bool RateUpClicked(GUIComponent Sender)
-{
-    SubmitRate(1);
-    return True;
-}
-
-function bool RateDownClicked(GUIComponent Sender)
-{
-    SubmitRate(-1);
-    return True;
+        rb_RateBar.SetMapPreview(None, 0, 0, 0, 0);
 }
 
 function SubmitRate(int VoteVal)
@@ -623,14 +599,25 @@ function SendVote(GUIComponent Sender)
 
 defaultproperties
 {
+    Begin Object Class=SHMapRateBar Name=RateBar
+        WinLeft=0.020000
+        WinTop=0.140000
+        WinWidth=0.960000
+        WinHeight=0.064000
+        TabOrder=6
+        bBoundToParent=True
+        bScaleToParent=True
+    End Object
+    rb_RateBar=SHMapRateBar'SHMapVote_v2.SHMapVotingPage.RateBar'
+
     Begin Object Class=GUILabel Name=SearchLabel
         Caption="Search:"
         TextColor=(R=220,G=228,B=242,A=255)
         TextAlign=TXTA_Left
         WinLeft=0.330000
-        WinTop=0.158000
+        WinTop=0.211000
         WinWidth=0.058000
-        WinHeight=0.035000
+        WinHeight=0.034000
         bBoundToParent=True
         bScaleToParent=True
     End Object
@@ -639,9 +626,9 @@ defaultproperties
     Begin Object Class=SHSearchEditBox Name=SearchEdit
         Hint="Type part of a map name to filter"
         WinLeft=0.390000
-        WinTop=0.158000
+        WinTop=0.211000
         WinWidth=0.230000
-        WinHeight=0.035000
+        WinHeight=0.034000
         TabOrder=1
         bBoundToParent=True
         bScaleToParent=True
@@ -652,9 +639,9 @@ defaultproperties
         Caption="X"
         Hint="Clear search filter"
         WinLeft=0.623000
-        WinTop=0.158000
+        WinTop=0.211000
         WinWidth=0.028000
-        WinHeight=0.035000
+        WinHeight=0.034000
         TabOrder=2
         bBoundToParent=True
         bScaleToParent=True
@@ -665,9 +652,9 @@ defaultproperties
         Caption="Sort: A-Z"
         Hint="Cycle sort order"
         WinLeft=0.656000
-        WinTop=0.158000
+        WinTop=0.211000
         WinWidth=0.145000
-        WinHeight=0.035000
+        WinHeight=0.034000
         TabOrder=3
         bBoundToParent=True
         bScaleToParent=True
@@ -678,9 +665,9 @@ defaultproperties
         Caption="3 Col"
         Hint="Toggle 3 or 4 columns"
         WinLeft=0.806000
-        WinTop=0.158000
+        WinTop=0.211000
         WinWidth=0.068000
-        WinHeight=0.035000
+        WinHeight=0.034000
         TabOrder=4
         bBoundToParent=True
         bScaleToParent=True
@@ -692,9 +679,9 @@ defaultproperties
         TextColor=(R=165,G=180,B=205,A=255)
         TextAlign=TXTA_Right
         WinLeft=0.878000
-        WinTop=0.158000
+        WinTop=0.211000
         WinWidth=0.102000
-        WinHeight=0.035000
+        WinHeight=0.034000
         bBoundToParent=True
         bScaleToParent=True
     End Object
@@ -702,9 +689,9 @@ defaultproperties
 
     Begin Object Class=SHMapCardGrid Name=MapCardGrid
         WinLeft=0.020000
-        WinTop=0.201000
+        WinTop=0.252000
         WinWidth=0.940000
-        WinHeight=0.580000
+        WinHeight=0.528000
         TabOrder=5
         bBoundToParent=True
         bScaleToParent=True
@@ -714,9 +701,9 @@ defaultproperties
     Begin Object Class=GUIVertScrollBar Name=GridScrollBar
         Step=1
         WinLeft=0.962000
-        WinTop=0.201000
+        WinTop=0.252000
         WinWidth=0.018000
-        WinHeight=0.580000
+        WinHeight=0.528000
         bBoundToParent=True
         bScaleToParent=True
     End Object
@@ -729,52 +716,12 @@ defaultproperties
         FontScale=FNS_Small
         WinLeft=0.020000
         WinTop=0.785000
-        WinWidth=0.595000
-        WinHeight=0.028000
+        WinWidth=0.960000
+        WinHeight=0.026000
         bBoundToParent=True
         bScaleToParent=True
     End Object
     l_SelectedInfo=GUILabel'SHMapVote_v2.SHMapVotingPage.SelectedInfoLabel'
-
-    Begin Object Class=GUILabel Name=RateCurrentLabel
-        Caption="Rate map:"
-        TextColor=(R=180,G=198,B=226,A=255)
-        TextAlign=TXTA_Right
-        FontScale=FNS_Small
-        WinLeft=0.618000
-        WinTop=0.785000
-        WinWidth=0.148000
-        WinHeight=0.028000
-        bBoundToParent=True
-        bScaleToParent=True
-    End Object
-    l_RateCurrent=GUILabel'SHMapVote_v2.SHMapVotingPage.RateCurrentLabel'
-
-    Begin Object Class=GUIButton Name=RateUpBtn
-        Caption="Thumbs Up"
-        Hint="Give the current map a Thumbs Up (or type !like in chat)"
-        WinLeft=0.770000
-        WinTop=0.783000
-        WinWidth=0.102000
-        WinHeight=0.032000
-        TabOrder=6
-        bBoundToParent=True
-        bScaleToParent=True
-    End Object
-    b_RateUp=GUIButton'SHMapVote_v2.SHMapVotingPage.RateUpBtn'
-
-    Begin Object Class=GUIButton Name=RateDownBtn
-        Caption="Thumbs Down"
-        Hint="Give the current map a Thumbs Down (or type !dislike in chat)"
-        WinLeft=0.876000
-        WinTop=0.783000
-        WinWidth=0.104000
-        WinHeight=0.032000
-        TabOrder=7
-        bBoundToParent=True
-        bScaleToParent=True
-    End Object
-    b_RateDown=GUIButton'SHMapVote_v2.SHMapVotingPage.RateDownBtn'
 
     WinTop=0.030000
     WinLeft=0.060000

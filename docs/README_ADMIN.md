@@ -30,7 +30,7 @@ Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v2_
 - **How players rate the current / just-finished map:**
   - **Chat commands (in game or vote screen chat):** `!like` or `!dislike` (case-insensitive, suppressed from public chat with a private confirmation message to the voter).
   - **Console commands:** `mutate like` or `mutate dislike`.
-  - **1-Click UI buttons:** `Thumbs Up` / `Thumbs Down` buttons in the Map Voting window.
+  - **1-Click Rating Banner:** Full-width `RATE CURRENT MAP` banner in the Map Voting window with custom Thumbs Up / Thumbs Down icon buttons (`LIKE` / `DISLIKE`, turning solid green `LIKED` or red `DISLIKED`) plus a mini preview thumbnail of the current map when available.
 - **Anti-spam & zero bias:**
   - Votes are deduplicated per map by `PlayerIDHash` (players can flip between Up and Down without inflating `UniqueRaters`).
   - Community scores are **hidden** from players and there is **no** "Top Rated" sort option, keeping map voting unbiased.
@@ -49,7 +49,7 @@ Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v2_
 1. Join the server with any UT2004 client (**v3374** or **v3369**).
 2. Type `!like` in chat — you should get a private confirmation `SHMapVote: Rated <MapName> Thumbs Up. Thanks!`.
 3. Press **`ESC` -> `Map Voting`** (or wait for end-of-match map vote).
-   - You should see the visual card grid, live `Search:`, `Sort`, `3 Col / 4 Col`, `COOLDOWN` badges, and `[ Liked ]` / `Thumbs Down` for the current map.
+   - You should see the visual card grid, live `Search:`, `Sort`, `3 Col / 4 Col`, `COOLDOWN` badges, and the prominent `RATE CURRENT MAP` banner showing a solid green `LIKED` button (with crisp thumb icon) and red-bordered `DISLIKE` button.
 4. *(Admin check)* Run `mutate exportratings` in console and check `UserLogs/MapRatings_csv.txt`.
 
 ---

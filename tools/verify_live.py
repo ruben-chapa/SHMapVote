@@ -222,11 +222,11 @@ def main():
         time.sleep(1.5)
         grab_shot(rect, "v2_01_default_3col.png")
 
-        # 2. Click "Thumbs Up" button in the rating strip:
+        # 2. Click "LIKE" pill button in the prominent rating banner (rb_RateBar):
         # Window: Left=0.06 Width=0.88, Top=0.03 Height=0.94
-        # RateUpBtn: WinLeft=0.770..0.872 -> Screen X = 0.06 + 0.88*0.821 = 0.782
-        # WinTop=0.783..0.815 -> Screen Y = 0.03 + 0.94*0.799 = 0.781
-        click_rel(rect, 0.782, 0.781)
+        # rb_RateBar: WinTop=0.140..0.204 -> Center Screen Y = 0.03 + 0.94*0.172 = 0.192
+        # Like pill center on 1920x1080 -> Screen X ~ 0.731
+        click_rel(rect, 0.731, 0.192)
         time.sleep(0.8)
         grab_shot(rect, "v2_02_rated_up.png")
 
@@ -242,7 +242,7 @@ def main():
         grab_shot(rect, "v2_03_flipped_via_chat.png")
 
         # 4. Double-click a playable card (2nd card in 3-col: CTF-(1on1-Hourglass)) to win vote & trigger ServerTraveling -> ExportCSV!
-        click_rel(rect, 0.500, 0.360, dbl=True)
+        click_rel(rect, 0.500, 0.390, dbl=True)
         time.sleep(2.5)
 
         user32.PostMessageW(hwnd, 0x0010, 0, 0)

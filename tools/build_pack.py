@@ -7,6 +7,57 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 
+def make_thumb_icons(ui_tex_dir: Path) -> None:
+    """Render anti-aliased RGBA white Thumbs Up & Thumbs Down icons as DXT5 DDS."""
+    s = 256
+    # Transparent white RGB prevents dark DXT5 interpolation fringes along edges
+    canvas = Image.new("RGBA", (s, s), (255, 255, 255, 0))
+    draw = ImageDraw.Draw(canvas)
+    white = (255, 255, 255, 255)
+
+    # Left cuff / wrist block
+    draw.rounded_rectangle([24, 108, 66, 224], radius=12, fill=white)
+
+    # Main palm silhouette (flat base y=222, smooth slanted right edge, knuckle top y=96)
+    draw.polygon(
+        [
+            (84, 114),
+            (142, 96),
+            (218, 96),
+            (230, 110),
+            (208, 212),
+            (194, 222),
+            (84, 222),
+        ],
+        fill=white,
+    )
+    # Smoothly round the palm corners & right contour
+    draw.ellipse([84, 198, 108, 222], fill=white)
+    draw.ellipse([204, 96, 232, 124], fill=white)
+    draw.ellipse([182, 196, 212, 222], fill=white)
+
+    # Raised thumb with smooth curved base & rounded tip
+    draw.polygon(
+        [
+            (84, 114),
+            (126, 34),
+            (156, 38),
+            (148, 100),
+            (84, 134),
+        ],
+        fill=white,
+    )
+    draw.ellipse([125, 26, 157, 58], fill=white)
+    draw.ellipse([84, 104, 114, 134], fill=white)
+
+    up_icon = canvas.resize((64, 64), Image.Resampling.BILINEAR)
+    up_icon.save(ui_tex_dir / "ThumbUpIcon.dds", format="DDS", pixel_format="DXT5")
+
+    down_canvas = canvas.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    down_icon = down_canvas.resize((64, 64), Image.Resampling.BILINEAR)
+    down_icon.save(ui_tex_dir / "ThumbDownIcon.dds", format="DDS", pixel_format="DXT5")
+
+
 def make_ui_textures(ui_tex_dir: Path, tile_w: int, tile_h: int) -> None:
     ui_tex_dir.mkdir(parents=True, exist_ok=True)
 
@@ -30,6 +81,8 @@ def make_ui_textures(ui_tex_dir: Path, tile_w: int, tile_h: int) -> None:
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     draw.text(((tile_w - tw) // 2, (tile_h - th) // 2), label, fill=(130, 145, 170), font=font)
     no_prev.save(ui_tex_dir / "NoPreviewTex.dds", format="DDS", pixel_format="DXT1")
+
+    make_thumb_icons(ui_tex_dir)
 
 
 def load_entries_from_manifest(manifest_path: Path):
@@ -156,7 +209,7 @@ def build_pack(
 
 def main():
     parser = argparse.ArgumentParser(description="Build UT2004 SHMapVote thumbnail pack")
-    src_group = parser.add_mutually_exclusive_group(required=True)
+    src_group = parser.add_mutually_exclusive_group(required=False)
     src_group.add_argument("--manifest", type=Path, help="Path to manifest.json")
     src_group.add_argument("--images-dir", type=Path, help="Directory of map images named by map")
     parser.add_argument("--pack-name", default="SHMapPack_Bow_v2")
@@ -166,7 +219,17 @@ def main():
     parser.add_argument("--tile-height", type=int, default=256)
     parser.add_argument("--atlas-size", type=int, default=1024)
     parser.add_argument("--skip-ui-tex", action="store_true")
+    parser.add_argument("--ui-tex-only", action="store_true")
     args = parser.parse_args()
+
+    if args.ui_tex_only:
+        ui_dir = args.output_root / "SHMapVote_v2" / "Textures"
+        make_ui_textures(ui_dir, args.tile_width, args.tile_height)
+        print(json.dumps({"ui_tex_dir": str(ui_dir), "status": "ok"}, indent=2))
+        return
+
+    if not args.manifest and not args.images_dir:
+        parser.error("one of --manifest, --images-dir, or --ui-tex-only is required")
 
     if args.manifest:
         entries = load_entries_from_manifest(args.manifest)

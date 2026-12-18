@@ -100,6 +100,38 @@ function SetPreviewSource(VotingReplicationInfo InMVRI, array< class<SHMapPrevie
     }
 }
 
+function bool GetPreviewForMapName(string MapName, out Texture OutTex, out int OutU, out int OutV, out int OutUL, out int OutVL)
+{
+    local int i;
+
+    OutTex = None;
+    OutU = 0;
+    OutV = 0;
+    OutUL = 0;
+    OutVL = 0;
+
+    if ( MVRI == None || MapName == "" )
+        return False;
+
+    for ( i = 0; i < MVRI.MapList.Length && i < Previews.Length; i++ )
+    {
+        if ( MVRI.MapList[i].MapName ~= MapName )
+        {
+            if ( Previews[i].bFound && Previews[i].Tex != None )
+            {
+                OutTex = Previews[i].Tex;
+                OutU = Previews[i].U;
+                OutV = Previews[i].V;
+                OutUL = Previews[i].UL;
+                OutVL = Previews[i].VL;
+                return True;
+            }
+            return False;
+        }
+    }
+    return False;
+}
+
 function RefreshVoteCounts(int InGameConfigIndex)
 {
     local int i, mIdx;
