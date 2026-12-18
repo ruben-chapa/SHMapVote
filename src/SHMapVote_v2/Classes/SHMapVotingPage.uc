@@ -9,10 +9,15 @@ var automated GUILabel          l_Count;
 var automated SHMapCardGrid     g_MapGrid;
 var automated GUIVertScrollBar  sb_Grid;
 var automated GUILabel          l_SelectedInfo;
+var automated GUILabel          l_RateCurrent;
+var automated GUIButton         b_RateUp;
+var automated GUIButton         b_RateDown;
 
 var int CurrentGameConfigIdx;
 var int SortMode; // 0=A-Z, 1=Most Played, 2=Least Played, 3=Seq, 4=Votes
 var int TotalInGametype;
+var int LocalRatingVote;
+var string CachedCurrentMap;
 var bool bUseAutoFocus;
 var bool bPendingAutoFocus;
 var bool bAspectAdjusted;
@@ -79,9 +84,12 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     b_ClearSearch.OnClick = ClearSearchClicked;
     b_Sort.OnClick = SortButtonClicked;
     b_Cols.OnClick = ColsButtonClicked;
+    b_RateUp.OnClick = RateUpClicked;
+    b_RateDown.OnClick = RateDownClicked;
 
     UpdateSortCaption();
     UpdateColsCaption();
+    UpdateRateUI();
 }
 
 function AdjustWindowAspect()
@@ -120,6 +128,8 @@ function array< class<SHMapPreviewPack> > LoadPreviewPacks()
 
     bUseAutoFocus = True;
     g_MapGrid.NumCols = 3;
+    LocalRatingVote = 0;
+    CachedCurrentMap = "";
 
     Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
     if ( Hook != None )
@@ -128,10 +138,12 @@ function array< class<SHMapPreviewPack> > LoadPreviewPacks()
         if ( Hook.DefaultColumns == 3 || Hook.DefaultColumns == 4 )
             g_MapGrid.NumCols = Hook.DefaultColumns;
         bUseAutoFocus = Hook.bAutoFocusSearch;
+        LocalRatingVote = Hook.MyCurrentMapVote;
+        CachedCurrentMap = Hook.CurrentMapName;
     }
 
     if ( CSV == "" )
-        CSV = "SHMapPack_Bow_v1.BowPreviewPack";
+        CSV = "SHMapPack_Bow_v2.BowPreviewPack";
 
     Split(CSV, ",", Names);
     for ( i = 0; i < Names.Length; i++ )
@@ -186,6 +198,7 @@ function InternalOnOpen()
     Packs = LoadPreviewPacks();
     g_MapGrid.SetPreviewSource(MVRI, Packs);
     UpdateColsCaption();
+    UpdateRateUI();
 
     d = co_GameType.MyComboBox.List.FindExtra(string(MVRI.CurrentGameConfig));
     if ( d > -1 )
@@ -197,14 +210,14 @@ function InternalOnOpen()
     ApplyFilterAndSort();
 
     if ( bUseAutoFocus )
-    {
         bPendingAutoFocus = True;
-        SetTimer(0.20, False);
-    }
+    SetTimer(0.20, True);
 }
 
 event Timer()
 {
+    local SHMapVoteClientHook Hook;
+
     if ( bPendingAutoFocus )
     {
         bPendingAutoFocus = False;
@@ -213,6 +226,67 @@ event Timer()
             if ( f_Chat == None || f_Chat.ed_Chat == None || Controller.FocusedControl != f_Chat.ed_Chat.MyEditBox )
                 eb_Search.SetFocus(None);
         }
+        SetTimer(0.50, True);
+    }
+
+    Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
+    if ( Hook != None && (Hook.MyCurrentMapVote != LocalRatingVote || Hook.CurrentMapName != CachedCurrentMap) )
+    {
+        LocalRatingVote = Hook.MyCurrentMapVote;
+        CachedCurrentMap = Hook.CurrentMapName;
+        UpdateRateUI();
+    }
+}
+
+function UpdateRateUI()
+{
+    local string LabelMap;
+
+    LabelMap = CachedCurrentMap;
+    if ( LabelMap == "" )
+        LabelMap = PlayerOwner().GetURLMap(False);
+    if ( Len(LabelMap) > 18 )
+        LabelMap = Left(LabelMap, 16) $ "..";
+
+    if ( LabelMap != "" )
+        l_RateCurrent.Caption = "Rate " $ LabelMap $ ":";
+    else
+        l_RateCurrent.Caption = "Rate map:";
+
+    if ( LocalRatingVote == 1 )
+        b_RateUp.Caption = "[ Liked ]";
+    else
+        b_RateUp.Caption = "Thumbs Up";
+
+    if ( LocalRatingVote == -1 )
+        b_RateDown.Caption = "[ Disliked ]";
+    else
+        b_RateDown.Caption = "Thumbs Down";
+}
+
+function bool RateUpClicked(GUIComponent Sender)
+{
+    SubmitRate(1);
+    return True;
+}
+
+function bool RateDownClicked(GUIComponent Sender)
+{
+    SubmitRate(-1);
+    return True;
+}
+
+function SubmitRate(int VoteVal)
+{
+    local SHMapVoteClientHook Hook;
+
+    Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
+    if ( Hook != None )
+    {
+        Hook.ServerRateCurrentMap(VoteVal);
+        LocalRatingVote = VoteVal;
+        Hook.MyCurrentMapVote = VoteVal;
+        UpdateRateUI();
     }
 }
 
@@ -333,7 +407,7 @@ function UpdateSelectedInfo(int MapIndex)
 
     if ( MVRI == None || MapIndex < 0 || MapIndex >= MVRI.MapList.Length )
     {
-        l_SelectedInfo.Caption = "Select a map card (double-click or Enter/Submit to vote)  |  Esc clears filter or closes";
+        l_SelectedInfo.Caption = "Select a map card (double-click or Enter/Submit to vote)";
         return;
     }
 
@@ -560,7 +634,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    l_SearchLabel=GUILabel'SHMapVote_v1.SHMapVotingPage.SearchLabel'
+    l_SearchLabel=GUILabel'SHMapVote_v2.SHMapVotingPage.SearchLabel'
 
     Begin Object Class=SHSearchEditBox Name=SearchEdit
         Hint="Type part of a map name to filter"
@@ -572,7 +646,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    eb_Search=SHSearchEditBox'SHMapVote_v1.SHMapVotingPage.SearchEdit'
+    eb_Search=SHSearchEditBox'SHMapVote_v2.SHMapVotingPage.SearchEdit'
 
     Begin Object Class=GUIButton Name=ClearSearchBtn
         Caption="X"
@@ -585,7 +659,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_ClearSearch=GUIButton'SHMapVote_v1.SHMapVotingPage.ClearSearchBtn'
+    b_ClearSearch=GUIButton'SHMapVote_v2.SHMapVotingPage.ClearSearchBtn'
 
     Begin Object Class=GUIButton Name=SortBtn
         Caption="Sort: A-Z"
@@ -598,7 +672,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_Sort=GUIButton'SHMapVote_v1.SHMapVotingPage.SortBtn'
+    b_Sort=GUIButton'SHMapVote_v2.SHMapVotingPage.SortBtn'
 
     Begin Object Class=GUIButton Name=ColsBtn
         Caption="3 Col"
@@ -611,7 +685,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_Cols=GUIButton'SHMapVote_v1.SHMapVotingPage.ColsBtn'
+    b_Cols=GUIButton'SHMapVote_v2.SHMapVotingPage.ColsBtn'
 
     Begin Object Class=GUILabel Name=CountLabel
         Caption="0/0 maps"
@@ -624,7 +698,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    l_Count=GUILabel'SHMapVote_v1.SHMapVotingPage.CountLabel'
+    l_Count=GUILabel'SHMapVote_v2.SHMapVotingPage.CountLabel'
 
     Begin Object Class=SHMapCardGrid Name=MapCardGrid
         WinLeft=0.020000
@@ -635,7 +709,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    g_MapGrid=SHMapCardGrid'SHMapVote_v1.SHMapVotingPage.MapCardGrid'
+    g_MapGrid=SHMapCardGrid'SHMapVote_v2.SHMapVotingPage.MapCardGrid'
 
     Begin Object Class=GUIVertScrollBar Name=GridScrollBar
         Step=1
@@ -646,7 +720,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    sb_Grid=GUIVertScrollBar'SHMapVote_v1.SHMapVotingPage.GridScrollBar'
+    sb_Grid=GUIVertScrollBar'SHMapVote_v2.SHMapVotingPage.GridScrollBar'
 
     Begin Object Class=GUILabel Name=SelectedInfoLabel
         Caption="Select a map card (double-click or Enter/Submit to vote)"
@@ -654,13 +728,53 @@ defaultproperties
         TextAlign=TXTA_Left
         FontScale=FNS_Small
         WinLeft=0.020000
-        WinTop=0.786000
-        WinWidth=0.960000
+        WinTop=0.785000
+        WinWidth=0.595000
         WinHeight=0.028000
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    l_SelectedInfo=GUILabel'SHMapVote_v1.SHMapVotingPage.SelectedInfoLabel'
+    l_SelectedInfo=GUILabel'SHMapVote_v2.SHMapVotingPage.SelectedInfoLabel'
+
+    Begin Object Class=GUILabel Name=RateCurrentLabel
+        Caption="Rate map:"
+        TextColor=(R=180,G=198,B=226,A=255)
+        TextAlign=TXTA_Right
+        FontScale=FNS_Small
+        WinLeft=0.618000
+        WinTop=0.785000
+        WinWidth=0.148000
+        WinHeight=0.028000
+        bBoundToParent=True
+        bScaleToParent=True
+    End Object
+    l_RateCurrent=GUILabel'SHMapVote_v2.SHMapVotingPage.RateCurrentLabel'
+
+    Begin Object Class=GUIButton Name=RateUpBtn
+        Caption="Thumbs Up"
+        Hint="Give the current map a Thumbs Up (or type !like in chat)"
+        WinLeft=0.770000
+        WinTop=0.783000
+        WinWidth=0.102000
+        WinHeight=0.032000
+        TabOrder=6
+        bBoundToParent=True
+        bScaleToParent=True
+    End Object
+    b_RateUp=GUIButton'SHMapVote_v2.SHMapVotingPage.RateUpBtn'
+
+    Begin Object Class=GUIButton Name=RateDownBtn
+        Caption="Thumbs Down"
+        Hint="Give the current map a Thumbs Down (or type !dislike in chat)"
+        WinLeft=0.876000
+        WinTop=0.783000
+        WinWidth=0.104000
+        WinHeight=0.032000
+        TabOrder=7
+        bBoundToParent=True
+        bScaleToParent=True
+    End Object
+    b_RateDown=GUIButton'SHMapVote_v2.SHMapVotingPage.RateDownBtn'
 
     WinTop=0.030000
     WinLeft=0.060000

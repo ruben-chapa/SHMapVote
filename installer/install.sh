@@ -14,7 +14,7 @@ ASSUME_YES=0
 
 usage() {
   cat <<EOF
-SH Visual Map Picker - Linux Server Installer
+SHMapVote v2 - Linux Server Installer
 Usage: $0 [--server-dir <path>] [--ini <UT2004.ini>] [--redirect-dir <path>] [--uninstall] [--dry-run] [--yes]
 EOF
 }
@@ -71,9 +71,9 @@ fi
 
 echo "=========================================="
 if [[ "$UNINSTALL" -eq 1 ]]; then
-  echo " SH Visual Map Picker - Server Uninstall"
+  echo " SHMapVote v2 - Server Uninstall"
 else
-  echo " SH Visual Map Picker - Server Installer"
+  echo " SHMapVote v2 - Server Installer"
 fi
 echo "=========================================="
 echo "Target Server : $TARGET_ROOT"
@@ -98,9 +98,13 @@ patch_ini() {
 
   awk -v remove_mode="$remove_mode" '
     BEGIN {
-      req[1] = "ServerActors=SHMapVote_v1.SHMapVoteServerActor"
-      req[2] = "ServerPackages=SHMapVote_v1"
-      req[3] = "ServerPackages=SHMapPack_Bow_v1"
+      req[1] = "ServerActors=SHMapVote_v2.SHMapVoteServerActor"
+      req[2] = "ServerPackages=SHMapPackBase"
+      req[3] = "ServerPackages=SHMapVote_v2"
+      req[4] = "ServerPackages=SHMapPack_Bow_v2"
+      leg[1] = "ServerActors=SHMapVote_v1.SHMapVoteServerActor"
+      leg[2] = "ServerPackages=SHMapVote_v1"
+      leg[3] = "ServerPackages=SHMapPack_Bow_v1"
       in_eng = 0
       found_eng = 0
       eol = "\n"
@@ -116,7 +120,7 @@ patch_ini() {
       if (t ~ /^\[.*\]$/) {
         if (in_eng == 1) {
           if (remove_mode == 0) {
-            for (k = 1; k <= 3; k++) {
+            for (k = 1; k <= 4; k++) {
               if (!(tolower(req[k]) in seen)) {
                 printf "%s%s", req[k], eol
               }
@@ -134,27 +138,30 @@ patch_ini() {
       }
 
       if (in_eng == 1) {
-        if (remove_mode == 1) {
-          skip = 0
-          for (k = 1; k <= 3; k++) {
+        skip = 0
+        for (k = 1; k <= 3; k++) {
+          if (tl == tolower(leg[k])) { skip = 1; break }
+        }
+        if (skip == 0 && remove_mode == 1) {
+          for (k = 1; k <= 4; k++) {
             if (tl == tolower(req[k])) { skip = 1; break }
           }
-          if (skip == 1) next
         }
+        if (skip == 1) next
         if (tl != "") seen[tl] = 1
       }
       printf "%s%s", line, eol
     }
     END {
       if (in_eng == 1 && remove_mode == 0) {
-        for (k = 1; k <= 3; k++) {
+        for (k = 1; k <= 4; k++) {
           if (!(tolower(req[k]) in seen)) {
             printf "%s%s", req[k], eol
           }
         }
       } else if (found_eng == 0 && remove_mode == 0) {
         printf "%s[Engine.GameEngine]%s", eol, eol
-        for (k = 1; k <= 3; k++) {
+        for (k = 1; k <= 4; k++) {
           printf "%s%s", req[k], eol
         }
       }
@@ -173,18 +180,20 @@ patch_ini() {
   fi
 }
 
-PKG_FILES=("SHMapVote_v1.u" "SHMapVote_v1.ucl" "SHMapPack_Bow_v1.u")
+PKG_FILES=("SHMapPackBase.u" "SHMapVote_v2.u" "SHMapVote_v2.ucl" "SHMapPack_Bow_v2.u")
+LEGACY_PKG_FILES=("SHMapVote_v1.u" "SHMapVote_v1.ucl" "SHMapPack_Bow_v1.u")
+REDIR_FILES=("SHMapPackBase.u.uz2" "SHMapVote_v2.u.uz2" "SHMapPack_Bow_v2.u.uz2")
 
 if [[ "$UNINSTALL" -eq 1 ]]; then
   patch_ini "$TARGET_INI" 1
   echo "[1/2] Removed SHMapVote entries from $INI_NAME"
-  for f in "${PKG_FILES[@]}"; do
+  for f in "${PKG_FILES[@]}" "${LEGACY_PKG_FILES[@]}"; do
     if [[ -f "$TARGET_SYS/$f" ]]; then
       [[ "$DRY_RUN" -eq 0 ]] && rm -f "$TARGET_SYS/$f"
       echo "      Removed $TARGET_SYS/$f"
     fi
   done
-  echo "[2/2] Uninstall complete. (System/SHMapVote.ini preserved.)"
+  echo "[2/2] Uninstall complete. (System/SHMapVote.ini and SHMapRatings.ini preserved.)"
   exit 0
 fi
 
@@ -197,11 +206,25 @@ for f in "${PKG_FILES[@]}"; do
   echo "[1/3] Copied $f -> $TARGET_SYS/$f"
 done
 
+for lf in "${LEGACY_PKG_FILES[@]}"; do
+  if [[ -f "$TARGET_SYS/$lf" ]]; then
+    [[ "$DRY_RUN" -eq 0 ]] && rm -f "$TARGET_SYS/$lf"
+    echo "      Removed legacy v1 file -> $TARGET_SYS/$lf"
+  fi
+done
+
 if [[ ! -f "$TARGET_SYS/SHMapVote.ini" ]]; then
   [[ "$DRY_RUN" -eq 0 ]] && cp -f "$BUNDLE_SYS/SHMapVote.ini" "$TARGET_SYS/SHMapVote.ini"
   echo "      Created default config -> $TARGET_SYS/SHMapVote.ini"
 else
-  echo "      Preserved existing config -> $TARGET_SYS/SHMapVote.ini"
+  if ! grep -qi '^\[SHMapVote_v2\.MutSHMapVote\]' "$TARGET_SYS/SHMapVote.ini"; then
+    if [[ "$DRY_RUN" -eq 0 ]]; then
+      printf '\n[SHMapVote_v2.MutSHMapVote]\nPreviewPacks=SHMapPack_Bow_v2.BowPreviewPack\nDefaultColumns=3\nbAutoFocusSearch=True\n' >> "$TARGET_SYS/SHMapVote.ini"
+    fi
+    echo "      Upgraded SHMapVote.ini with [SHMapVote_v2.MutSHMapVote]"
+  else
+    echo "      Preserved existing config -> $TARGET_SYS/SHMapVote.ini"
+  fi
 fi
 
 patch_ini "$TARGET_INI" 0
@@ -209,7 +232,7 @@ echo "[2/3] Updated [Engine.GameEngine] in $INI_NAME"
 
 if [[ -n "$REDIRECT_DIR" ]]; then
   [[ "$DRY_RUN" -eq 0 ]] && mkdir -p "$REDIRECT_DIR"
-  for uz in "SHMapVote_v1.u.uz2" "SHMapPack_Bow_v1.u.uz2"; do
+  for uz in "${REDIR_FILES[@]}"; do
     [[ "$DRY_RUN" -eq 0 ]] && cp -f "$BUNDLE_REDIRECT/$uz" "$REDIRECT_DIR/$uz"
     echo "[3/3] Copied $uz -> $REDIRECT_DIR/$uz"
   done
@@ -220,10 +243,11 @@ else
   ' "$TARGET_INI" || true)"
   echo "[3/3] Redirect upload reminder:"
   [[ -n "$redirect_url" ]] && echo "      Detected RedirectToURL = $redirect_url"
-  echo "      Upload these 2 files from Redirect/ to your HTTP redirect:"
-  echo "        - Redirect/SHMapVote_v1.u.uz2"
-  echo "        - Redirect/SHMapPack_Bow_v1.u.uz2"
+  echo "      Upload these files from Redirect/ to your HTTP redirect:"
+  for uz in "${REDIR_FILES[@]}"; do
+    echo "        - Redirect/$uz"
+  done
 fi
 
 echo ""
-echo "Done! Restart your UT2004 server to activate the SH Visual Map Picker."
+echo "Done! Restart your UT2004 server to activate SHMapVote v2."

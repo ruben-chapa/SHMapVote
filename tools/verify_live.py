@@ -1,4 +1,4 @@
-"""End-to-end live verification of SHMapVote_v1 on a local UT2004 server + 1920x1080 client."""
+"""End-to-end live verification of SHMapVote_v2 (UI + Ratings + !like/!dislike + CSV export)."""
 
 import ctypes
 import ctypes.wintypes as wt
@@ -9,13 +9,15 @@ from PIL import ImageGrab
 
 ROOT = Path(r"C:\UnrealTournament2004")
 SYS = ROOT / "System"
+USERLOGS = ROOT / "UserLogs"
 SHOTS_DIR = ROOT / "SHMapVote" / "test_screenshots"
 SHOTS_DIR.mkdir(parents=True, exist_ok=True)
 
 SRV_LOG = SYS / "SHMapVote_VerifyServer.log"
 CLI_LOG = SYS / "SHMapVote_VerifyClient.log"
 TEST_USER_INI = SYS / "SHMapVote_VerifyUser.ini"
-SMOKE_LOG = SYS / "srv_smoke.log"
+RATINGS_INI = SYS / "SHMapRatings.ini"
+RATINGS_CSV = USERLOGS / "MapRatings_csv.txt"
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
@@ -95,12 +97,10 @@ def get_client_screen_rect(hwnd: int):
 
 
 def focus_hwnd(hwnd: int):
-    # Force window to front cleanly on Windows 10/11
-    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    user32.ShowWindow(hwnd, 9)
     user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
     user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
 
-    # Brief Alt press unlocks SetForegroundWindow if another app held foreground
     alt_down = INPUT(type=INPUT_KEYBOARD)
     alt_down.u.ki = KEYBDINPUT(wVk=0x12, wScan=0x38, dwFlags=0, time=0, dwExtraInfo=0)
     alt_up = INPUT(type=INPUT_KEYBOARD)
@@ -166,9 +166,6 @@ def grab_shot(rect, name: str):
 
 
 def main():
-    if SMOKE_LOG.exists():
-        SMOKE_LOG.unlink()
-
     orig_user = (SYS / "User.ini").read_text(encoding="latin1")
     lines = []
     for line in orig_user.splitlines():
@@ -178,7 +175,7 @@ def main():
             lines.append(line)
     TEST_USER_INI.write_text("\r\n".join(lines) + "\r\n", encoding="latin1")
 
-    for p in (SRV_LOG, CLI_LOG):
+    for p in (SRV_LOG, CLI_LOG, RATINGS_INI, RATINGS_CSV):
         if p.exists():
             p.unlink()
 
@@ -194,18 +191,9 @@ def main():
     srv = subprocess.Popen(srv_cmd, cwd=str(SYS), creationflags=subprocess.CREATE_NO_WINDOW)
     cli = None
     try:
-        ready = False
-        for _ in range(40):
-            time.sleep(0.5)
-            if srv.poll() is not None:
-                raise RuntimeError(f"Server exited early: {srv.returncode}")
-            if SRV_LOG.exists():
-                txt = SRV_LOG.read_text(encoding="latin1", errors="ignore")
-                if "maps loaded" in txt or "UdpServerQuery" in txt or "Opened" in txt or "Bringing Level" in txt:
-                    ready = True
-                    break
-        print("Server ready:", ready)
-        time.sleep(1.5)
+        time.sleep(2.5)
+        if srv.poll() is not None:
+            raise RuntimeError(f"Server exited early: {srv.returncode}")
 
         cli_cmd = [
             str(SYS / "UT2004.exe"),
@@ -219,7 +207,6 @@ def main():
         print("Starting client:", " ".join(cli_cmd))
         cli = subprocess.Popen(cli_cmd, cwd=str(SYS))
 
-        # Wait for client to load CTF-Chrome and finish xVoting replication
         time.sleep(24.0)
 
         hwnd = find_viewport_hwnd(cli.pid)
@@ -230,37 +217,35 @@ def main():
         rect = get_client_screen_rect(hwnd)
         print("Client viewport rect:", rect)
 
-        # Click "Map Voting" button in the UT2004 Mid-Game menu (rx=0.695, ry=0.736)
+        # 1. Open Map Voting from Mid-Game Menu
         click_rel(rect, 0.695, 0.736)
         time.sleep(1.5)
-        grab_shot(rect, "01_default_3col.png")
+        grab_shot(rect, "v2_01_default_3col.png")
 
-        # Type into auto-focused search box (e.g. "kos")
-        type_text("kos")
-        time.sleep(0.5)
-        grab_shot(rect, "02_search_filter.png")
-
-        # Toolbar Y in new layout: WinTop=0.03 + 0.94 * 0.1755 = 0.195
-        # Click Clear Search (X button)
-        click_rel(rect, 0.620, 0.195)
-        time.sleep(0.4)
-
-        # Click Cols toggle -> 4 Col
-        click_rel(rect, 0.799, 0.195)
-        time.sleep(0.3)
-
-        # Click Sort toggle -> Sort: Played
-        click_rel(rect, 0.701, 0.195)
-        time.sleep(0.4)
-        grab_shot(rect, "03_4col_sorted.png")
-
-        # Double-click 2nd card in 4-col grid (1st card is COOLDOWN, 2nd card is playable)
-        click_rel(rect, 0.380, 0.320, dbl=True)
+        # 2. Click "Thumbs Up" button in the rating strip:
+        # Window: Left=0.06 Width=0.88, Top=0.03 Height=0.94
+        # RateUpBtn: WinLeft=0.770..0.872 -> Screen X = 0.06 + 0.88*0.821 = 0.782
+        # WinTop=0.783..0.815 -> Screen Y = 0.03 + 0.94*0.799 = 0.781
+        click_rel(rect, 0.782, 0.781)
         time.sleep(0.8)
-        grab_shot(rect, "04_vote_won.png")
+        grab_shot(rect, "v2_02_rated_up.png")
 
-        # Close UT2004 gracefully so logs flush completely
-        user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        # 3. Flip vote using "!dislike" in the Say chat box at bottom!
+        # f_Chat WinTop=0.818 Height=0.162; ed_Chat WinLeft=0.007..0.707, WinTop=0.869..0.975 inside f_Chat
+        # Screen X = 0.06 + 0.88*(0.02 + 0.96*0.40) = 0.416
+        # Screen Y = 0.03 + 0.94*(0.818 + 0.162*0.91) = 0.937
+        click_rel(rect, 0.416, 0.937)
+        time.sleep(0.2)
+        type_text("!dislike")
+        send_scancode_key(0x1C)  # Enter
+        time.sleep(0.8)
+        grab_shot(rect, "v2_03_flipped_via_chat.png")
+
+        # 4. Double-click a playable card (2nd card in 3-col: CTF-(1on1-Hourglass)) to win vote & trigger ServerTraveling -> ExportCSV!
+        click_rel(rect, 0.500, 0.360, dbl=True)
+        time.sleep(2.5)
+
+        user32.PostMessageW(hwnd, 0x0010, 0, 0)
         try:
             cli.wait(timeout=6)
         except subprocess.TimeoutExpired:
@@ -280,18 +265,20 @@ def main():
             except subprocess.TimeoutExpired:
                 srv.kill()
 
-    if SRV_LOG.exists():
-        srv_txt = SRV_LOG.read_text(encoding="latin1", errors="ignore")
-        print("\n=== SERVER LOG EXCERPT ===")
-        for line in srv_txt.splitlines():
-            if any(k in line for k in ("MapVote", "SHMapVote", "MutSHMapVote", "Warning", "Error", "Failed", "maps loaded")):
-                print(" ", line)
+    print("\n=== RATINGS INI CHECK ===")
+    assert RATINGS_INI.exists(), "Missing System/SHMapRatings.ini!"
+    print(RATINGS_INI.read_text(encoding="latin1"))
+
+    print("=== RATINGS CSV CHECK ===")
+    assert RATINGS_CSV.exists(), "Missing UserLogs/MapRatings_csv.txt!"
+    csv_txt = RATINGS_CSV.read_text(encoding="latin1")
+    print(csv_txt)
 
     if CLI_LOG.exists():
         cli_txt = CLI_LOG.read_text(encoding="latin1", errors="ignore")
-        print("\n=== CLIENT LOG WARNINGS/SHMAPVOTE ===")
+        print("=== CLIENT LOG WARNINGS/SHMAPVOTE ===")
         for line in cli_txt.splitlines():
-            if any(k in line for k in ("SHMap", "Warning", "Accessed None", "Failed", "MapVote", "Error", "Bringing Level")):
+            if any(k in line for k in ("SHMap", "Warning", "Accessed None", "Failed", "Error", "Bringing Level")):
                 print(" ", line)
 
 

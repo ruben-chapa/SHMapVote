@@ -122,7 +122,7 @@ def build_pack(
         sheet_img.save(tex_dir / f"{atlas_name}.dds", format="DDS", pixel_format="DXT1")
 
     lines = [
-        f"class {class_name} extends SHMapVote_v1.SHMapPreviewPack;",
+        f"class {class_name} extends SHMapPackBase.SHMapPreviewPack;",
         "",
     ]
     for atlas_name in atlas_names:
@@ -159,7 +159,7 @@ def main():
     src_group = parser.add_mutually_exclusive_group(required=True)
     src_group.add_argument("--manifest", type=Path, help="Path to manifest.json")
     src_group.add_argument("--images-dir", type=Path, help="Directory of map images named by map")
-    parser.add_argument("--pack-name", default="SHMapPack_Bow_v1")
+    parser.add_argument("--pack-name", default="SHMapPack_Bow_v2")
     parser.add_argument("--class-name", default="BowPreviewPack")
     parser.add_argument("--output-root", type=Path, default=Path(r"C:\UnrealTournament2004"))
     parser.add_argument("--tile-width", type=int, default=512)
@@ -174,7 +174,7 @@ def main():
         entries = load_entries_from_dir(args.images_dir)
 
     if not args.skip_ui_tex:
-        make_ui_textures(args.output_root / "SHMapVote_v1" / "Textures", args.tile_width, args.tile_height)
+        make_ui_textures(args.output_root / "SHMapVote_v2" / "Textures", args.tile_width, args.tile_height)
 
     summary = build_pack(
         entries=entries,

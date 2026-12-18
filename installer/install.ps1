@@ -13,13 +13,21 @@ $BundleRoot = $PSScriptRoot
 $BundleSys = Join-Path $BundleRoot "System"
 $BundleRedirect = Join-Path $BundleRoot "Redirect"
 
-$ActorLine = "ServerActors=SHMapVote_v1.SHMapVoteServerActor"
+$ActorLine = "ServerActors=SHMapVote_v2.SHMapVoteServerActor"
 $PackLines = @(
+    "ServerPackages=SHMapPackBase",
+    "ServerPackages=SHMapVote_v2",
+    "ServerPackages=SHMapPack_Bow_v2"
+)
+$AllIniLines = @($ActorLine) + $PackLines
+$LegacyIniLines = @(
+    "ServerActors=SHMapVote_v1.SHMapVoteServerActor",
     "ServerPackages=SHMapVote_v1",
     "ServerPackages=SHMapPack_Bow_v1"
 )
-$AllIniLines = @($ActorLine) + $PackLines
-$PkgFiles = @("SHMapVote_v1.u", "SHMapVote_v1.ucl", "SHMapPack_Bow_v1.u")
+$PkgFiles = @("SHMapPackBase.u", "SHMapVote_v2.u", "SHMapVote_v2.ucl", "SHMapPack_Bow_v2.u")
+$LegacyPkgFiles = @("SHMapVote_v1.u", "SHMapVote_v1.ucl", "SHMapPack_Bow_v1.u")
+$RedirectFiles = @("SHMapPackBase.u.uz2", "SHMapVote_v2.u.uz2", "SHMapPack_Bow_v2.u.uz2")
 
 function Resolve-ServerDir {
     param([string]$InputDir, [string]$IniFile)
@@ -81,7 +89,10 @@ function Update-GameEngineIni {
     $existingInEngine = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
 
     $removeSet = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($x in $AllIniLines) { [void]$removeSet.Add($x) }
+    foreach ($x in $LegacyIniLines) { [void]$removeSet.Add($x) }
+    if ($RemoveMode) {
+        foreach ($x in $AllIniLines) { [void]$removeSet.Add($x) }
+    }
 
     $flushEngine = {
         if (-not $RemoveMode) {
@@ -95,7 +106,6 @@ function Update-GameEngineIni {
 
     for ($i = 0; $i -lt $lines.Length; $i++) {
         $line = $lines[$i]
-        # Avoid adding extra trailing empty line from split
         if ($i -eq ($lines.Length - 1) -and $line -eq "" -and $raw.EndsWith("`n")) {
             continue
         }
@@ -116,7 +126,7 @@ function Update-GameEngineIni {
         }
 
         if ($inEngine) {
-            if ($RemoveMode -and $removeSet.Contains($trimmed)) {
+            if ($removeSet.Contains($trimmed)) {
                 continue
             }
             if ($trimmed -ne "") {
@@ -147,9 +157,9 @@ function Update-GameEngineIni {
 
 Write-Host "==========================================" -ForegroundColor Cyan
 if ($Uninstall) {
-    Write-Host " SH Visual Map Picker - Server Uninstall" -ForegroundColor Cyan
+    Write-Host " SHMapVote v2 - Server Uninstall" -ForegroundColor Cyan
 } else {
-    Write-Host " SH Visual Map Picker - Server Installer" -ForegroundColor Cyan
+    Write-Host " SHMapVote v2 - Server Installer" -ForegroundColor Cyan
 }
 Write-Host "==========================================" -ForegroundColor Cyan
 
@@ -165,7 +175,7 @@ Write-Host "Target INI    : $TargetIni"
 if ($DryRun) { Write-Host "Mode          : DRY RUN (no files will be modified)" -ForegroundColor Yellow }
 
 if (-not $Yes -and -not $DryRun) {
-    $ActionWord = if ($Uninstall) { "uninstall SHMapVote_v1 from" } else { "install SHMapVote_v1 into" }
+    $ActionWord = if ($Uninstall) { "uninstall SHMapVote_v2 from" } else { "install SHMapVote_v2 into" }
     $Ans = Read-Host "Proceed to $ActionWord $TargetRoot ? [Y/n]"
     if ($Ans -ne "" -and $Ans -notmatch '^[Yy]') {
         Write-Host "Cancelled."
@@ -176,18 +186,17 @@ if (-not $Yes -and -not $DryRun) {
 if ($Uninstall) {
     $bak = Update-GameEngineIni -IniPath $TargetIni -RemoveMode $true -PreviewOnly ([bool]$DryRun)
     Write-Host "[1/2] Removed ServerActors/ServerPackages from $IniName (backup: $bak)" -ForegroundColor Green
-    foreach ($f in $PkgFiles) {
+    foreach ($f in ($PkgFiles + $LegacyPkgFiles)) {
         $dst = Join-Path $TargetSys $f
         if (Test-Path $dst) {
             if (-not $DryRun) { Remove-Item $dst -Force }
             Write-Host "      Removed $dst"
         }
     }
-    Write-Host "[2/2] Uninstall complete. (System\SHMapVote.ini was kept in case you reinstall.)" -ForegroundColor Green
+    Write-Host "[2/2] Uninstall complete. (System\SHMapVote.ini and SHMapRatings.ini preserved.)" -ForegroundColor Green
     exit 0
 }
 
-# Install mode
 foreach ($f in $PkgFiles) {
     $src = Join-Path $BundleSys $f
     if (-not (Test-Path $src)) { throw "Bundle file missing: $src" }
@@ -196,13 +205,30 @@ foreach ($f in $PkgFiles) {
     Write-Host "[1/3] Copied $f -> $dst" -ForegroundColor Green
 }
 
+foreach ($lf in $LegacyPkgFiles) {
+    $oldDst = Join-Path $TargetSys $lf
+    if (Test-Path $oldDst) {
+        if (-not $DryRun) { Remove-Item $oldDst -Force }
+        Write-Host "      Removed legacy v1 file -> $oldDst" -ForegroundColor DarkGray
+    }
+}
+
 $DefaultIniSrc = Join-Path $BundleSys "SHMapVote.ini"
 $TargetCfg = Join-Path $TargetSys "SHMapVote.ini"
 if (-not (Test-Path $TargetCfg)) {
     if (-not $DryRun) { Copy-Item -Path $DefaultIniSrc -Destination $TargetCfg -Force }
     Write-Host "      Created default config -> $TargetCfg"
 } else {
-    Write-Host "      Preserved existing config -> $TargetCfg" -ForegroundColor DarkGray
+    $cfgRaw = [System.IO.File]::ReadAllText($TargetCfg, [System.Text.Encoding]::GetEncoding(1252))
+    if ($cfgRaw -notmatch '\[SHMapVote_v2\.MutSHMapVote\]') {
+        if (-not $DryRun) {
+            $addSec = "`r`n[SHMapVote_v2.MutSHMapVote]`r`nPreviewPacks=SHMapPack_Bow_v2.BowPreviewPack`r`nDefaultColumns=3`r`nbAutoFocusSearch=True`r`n"
+            [System.IO.File]::AppendAllText($TargetCfg, $addSec, [System.Text.Encoding]::GetEncoding(1252))
+        }
+        Write-Host "      Upgraded SHMapVote.ini with [SHMapVote_v2.MutSHMapVote]" -ForegroundColor Green
+    } else {
+        Write-Host "      Preserved existing config -> $TargetCfg" -ForegroundColor DarkGray
+    }
 }
 
 $bak = Update-GameEngineIni -IniPath $TargetIni -RemoveMode $false -PreviewOnly ([bool]$DryRun)
@@ -215,7 +241,7 @@ if ($RedirectDir -ne "") {
     if (-not (Test-Path $RedirectDir)) {
         if (-not $DryRun) { New-Item -ItemType Directory -Force -Path $RedirectDir | Out-Null }
     }
-    foreach ($uz in @("SHMapVote_v1.u.uz2", "SHMapPack_Bow_v1.u.uz2")) {
+    foreach ($uz in $RedirectFiles) {
         $src = Join-Path $BundleRedirect $uz
         $dst = Join-Path $RedirectDir $uz
         if (-not $DryRun) { Copy-Item -Path $src -Destination $dst -Force }
@@ -226,9 +252,10 @@ if ($RedirectDir -ne "") {
     if ($RedirectUrl -ne "") {
         Write-Host "      Detected RedirectToURL = $RedirectUrl"
     }
-    Write-Host "      Upload these 2 files from Redirect\ to your HTTP redirect server:" -ForegroundColor Yellow
-    Write-Host "        - Redirect\SHMapVote_v1.u.uz2"
-    Write-Host "        - Redirect\SHMapPack_Bow_v1.u.uz2"
+    Write-Host "      Upload these files from Redirect\ to your HTTP redirect server:" -ForegroundColor Yellow
+    foreach ($uz in $RedirectFiles) {
+        Write-Host "        - Redirect\$uz"
+    }
 }
 
-Write-Host "`nDone! Restart your UT2004 server to activate the SH Visual Map Picker." -ForegroundColor Cyan
+Write-Host "`nDone! Restart your UT2004 server to activate SHMapVote v2." -ForegroundColor Cyan

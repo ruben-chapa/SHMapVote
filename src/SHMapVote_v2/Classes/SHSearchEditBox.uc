@@ -12,7 +12,6 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
 
 function bool SearchKeyEvent(out byte Key, out byte State, float delta)
 {
-    // Mouse wheel events arrive with State == 3 (IST_Release) in UT2004 GUI
     if ( State == 3 )
     {
         if ( Key == 0xEC ) // IK_MouseWheelUp

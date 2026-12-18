@@ -141,9 +141,10 @@ def main():
         "[Engine.GameEngine]",
         {},
         append_lines=[
-            "ServerActors=SHMapVote_v1.SHMapVoteServerActor",
-            "ServerPackages=SHMapVote_v1",
-            "ServerPackages=SHMapPack_Bow_v1",
+            "ServerActors=SHMapVote_v2.SHMapVoteServerActor",
+            "ServerPackages=SHMapPackBase",
+            "ServerPackages=SHMapVote_v2",
+            "ServerPackages=SHMapPack_Bow_v2",
         ],
     )
     srv_text = replace_section(
@@ -169,7 +170,7 @@ def main():
             "bMatchSetup=False",
             "KickPercent=51",
             "bAnonymousKicking=True",
-            "MapListLoaderType=SHMapVote_v1.SHTestMapListLoader",
+            "MapListLoaderType=SHMapVote_v2.SHTestMapListLoader",
             "ServerNumber=99",
             "CurrentGameConfig=0",
         ],
@@ -179,10 +180,10 @@ def main():
         "TestMaps=DM-Deck17",
         "TestMaps=DM-Antalus",
     ]
-    srv_text = replace_section(srv_text, "[SHMapVote_v1.SHTestMapListLoader]", test_maps)
+    srv_text = replace_section(srv_text, "[SHMapVote_v2.SHTestMapListLoader]", test_maps)
 
-    assert "ServerPackages=SHMapVote_v1" in srv_text, "Missing ServerPackages=SHMapVote_v1"
-    assert "ServerPackages=SHMapPack_Bow_v1" in srv_text, "Missing ServerPackages=SHMapPack_Bow_v1"
+    assert "ServerPackages=SHMapVote_v2" in srv_text, "Missing ServerPackages=SHMapVote_v2"
+    assert "ServerPackages=SHMapPack_Bow_v2" in srv_text, "Missing ServerPackages=SHMapPack_Bow_v2"
 
     srv_ini_path = SYS / "SHMapVote_TestServer.ini"
     srv_ini_path.write_text(srv_text, encoding="latin1")

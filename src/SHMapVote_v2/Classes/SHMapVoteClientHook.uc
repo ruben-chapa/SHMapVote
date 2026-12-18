@@ -4,6 +4,8 @@ var PlayerController PlayerOwner;
 var string PackListCSV;
 var int DefaultColumns;
 var bool bAutoFocusSearch;
+var string CurrentMapName;
+var int MyCurrentMapVote; // 0 = none, 1 = Up, -1 = Down
 
 var bool bHooked;
 var string OrigMapVotingMenu;
@@ -12,10 +14,13 @@ var string OrigCustomMapVotingMenu;
 replication
 {
     reliable if ( Role == ROLE_Authority )
-        PlayerOwner, PackListCSV, DefaultColumns, bAutoFocusSearch;
+        PlayerOwner, PackListCSV, DefaultColumns, bAutoFocusSearch, CurrentMapName, MyCurrentMapVote;
 
     reliable if ( Role == ROLE_Authority )
         ClientOpenSHVote;
+
+    reliable if ( Role < ROLE_Authority )
+        ServerRateCurrentMap;
 }
 
 simulated event PostBeginPlay()
@@ -89,12 +94,30 @@ simulated function ApplyClientHook(GUIController GC)
     OrigMapVotingMenu = GC.MapVotingMenu;
     OrigCustomMapVotingMenu = GC.GetPropertyText("CustomMapVotingMenu");
 
-    GC.MapVotingMenu = "SHMapVote_v1.SHMapVotingPage";
+    GC.MapVotingMenu = "SHMapVote_v2.SHMapVotingPage";
     if ( OrigCustomMapVotingMenu != "" )
-        GC.SetPropertyText("CustomMapVotingMenu", "SHMapVote_v1.SHMapVotingPage");
+        GC.SetPropertyText("CustomMapVotingMenu", "SHMapVote_v2.SHMapVotingPage");
 
     bHooked = True;
-    Log("SHMapVote: hooked MapVotingMenu -> SHMapVote_v1.SHMapVotingPage", 'SHMapVote');
+    Log("SHMapVote: hooked MapVotingMenu -> SHMapVote_v2.SHMapVotingPage", 'SHMapVote');
+}
+
+function ServerRateCurrentMap(int VoteVal)
+{
+    local MutSHMapVote Mut;
+    local PlayerController PC;
+
+    PC = PlayerOwner;
+    if ( PC == None )
+        PC = PlayerController(Owner);
+    if ( PC == None )
+        return;
+
+    foreach DynamicActors(class'MutSHMapVote', Mut)
+    {
+        Mut.SubmitPlayerRating(PC, VoteVal);
+        break;
+    }
 }
 
 simulated function ClientOpenSHVote()
@@ -118,7 +141,7 @@ simulated function ClientOpenSHVote()
     }
     else if ( GC.FindMenuByClass(class'SHMapVotingPage') == None )
     {
-        GC.OpenMenu("SHMapVote_v1.SHMapVotingPage");
+        GC.OpenMenu("SHMapVote_v2.SHMapVotingPage");
     }
 }
 
@@ -170,6 +193,7 @@ defaultproperties
 {
     DefaultColumns=3
     bAutoFocusSearch=True
+    MyCurrentMapVote=0
     bOnlyRelevantToOwner=True
     bAlwaysRelevant=False
     RemoteRole=ROLE_SimulatedProxy

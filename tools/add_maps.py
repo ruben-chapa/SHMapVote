@@ -291,7 +291,7 @@ if ($Uninstall) {{
     $bak1 = Update-IniSectionLine -IniPath $TargetIni -SectionHeader "[Engine.GameEngine]" -TargetLine $SrvPkgLine -RemoveMode $true -PreviewOnly ([bool]$DryRun)
     Write-Host "[1/3] Removed $SrvPkgLine from $IniName (backup: $bak1)" -ForegroundColor Green
     if (Test-Path $TargetSHIni) {{
-        $bak2 = Update-IniSectionLine -IniPath $TargetSHIni -SectionHeader "[SHMapVote_v1.MutSHMapVote]" -TargetLine $PreviewLine -RemoveMode $true -PreviewOnly ([bool]$DryRun)
+        $bak2 = Update-IniSectionLine -IniPath $TargetSHIni -SectionHeader "[SHMapVote_v2.MutSHMapVote]" -TargetLine $PreviewLine -RemoveMode $true -PreviewOnly ([bool]$DryRun)
         Write-Host "[2/3] Removed $PreviewLine from SHMapVote.ini (backup: $bak2)" -ForegroundColor Green
     }}
     $dstPkg = Join-Path $TargetSys $PackFile
@@ -312,22 +312,22 @@ Write-Host "[1/4] Copied $PackFile -> $dstPkg" -ForegroundColor Green
 $bak1 = Update-IniSectionLine -IniPath $TargetIni -SectionHeader "[Engine.GameEngine]" -TargetLine $SrvPkgLine -RemoveMode $false -PreviewOnly ([bool]$DryRun)
 Write-Host "[2/4] Updated [Engine.GameEngine] in $IniName (backup: $bak1)" -ForegroundColor Green
 
-if (-not (Test-Path $TargetSHIni)) {{
-    if (-not $DryRun) {{
-        $initCfg = @(
-            "[SHMapVote_v1.MutSHMapVote]",
-            "PreviewPacks=SHMapPack_Bow_v1.BowPreviewPack",
-            $PreviewLine,
-            "DefaultColumns=3",
-            "bAutoFocusSearch=True"
-        ) -join "`r`n"
-        [System.IO.File]::WriteAllText($TargetSHIni, $initCfg + "`r`n", [System.Text.Encoding]::GetEncoding(1252))
+    if ( -not (Test-Path $TargetSHIni) ) {{
+        if ( -not $DryRun ) {{
+            $initCfg = @(
+                "[SHMapVote_v2.MutSHMapVote]",
+                "PreviewPacks=SHMapPack_Bow_v2.BowPreviewPack",
+                $PreviewLine,
+                "DefaultColumns=3",
+                "bAutoFocusSearch=True"
+            ) -join "`r`n"
+            [System.IO.File]::WriteAllText($TargetSHIni, $initCfg + "`r`n", [System.Text.Encoding]::GetEncoding(1252))
+        }}
+        Write-Host "[3/4] Created SHMapVote.ini with $PreviewLine" -ForegroundColor Green
+    }} else {{
+        $bak2 = Update-IniSectionLine -IniPath $TargetSHIni -SectionHeader "[SHMapVote_v2.MutSHMapVote]" -TargetLine $PreviewLine -RemoveMode $false -PreviewOnly ([bool]$DryRun)
+        Write-Host "[3/4] Updated SHMapVote.ini with $PreviewLine (backup: $bak2)" -ForegroundColor Green
     }}
-    Write-Host "[3/4] Created SHMapVote.ini with $PreviewLine" -ForegroundColor Green
-}} else {{
-    $bak2 = Update-IniSectionLine -IniPath $TargetSHIni -SectionHeader "[SHMapVote_v1.MutSHMapVote]" -TargetLine $PreviewLine -RemoveMode $false -PreviewOnly ([bool]$DryRun)
-    Write-Host "[3/4] Updated SHMapVote.ini with $PreviewLine (backup: $bak2)" -ForegroundColor Green
-}}
 
 if ($RedirectDir -ne "") {{
     if (-not (Test-Path $RedirectDir) -and -not $DryRun) {{ New-Item -ItemType Directory -Force -Path $RedirectDir | Out-Null }}
@@ -474,7 +474,7 @@ if [[ "$UNINSTALL" -eq 1 ]]; then
   patch_ini_line "$TARGET_INI" "[Engine.GameEngine]" "$SRV_PKG_LINE" 1
   echo "[1/3] Removed $SRV_PKG_LINE from $INI_NAME"
   if [[ -f "$TARGET_SH_INI" ]]; then
-    patch_ini_line "$TARGET_SH_INI" "[SHMapVote_v1.MutSHMapVote]" "$PREVIEW_LINE" 1
+    patch_ini_line "$TARGET_SH_INI" "[SHMapVote_v2.MutSHMapVote]" "$PREVIEW_LINE" 1
     echo "[2/3] Removed $PREVIEW_LINE from SHMapVote.ini"
   fi
   if [[ -f "$TARGET_SYS/$PACK_FILE" ]]; then
@@ -494,11 +494,11 @@ echo "[2/4] Updated [Engine.GameEngine] in $INI_NAME"
 
 if [[ ! -f "$TARGET_SH_INI" ]]; then
   if [[ "$DRY_RUN" -eq 0 ]]; then
-    printf "[SHMapVote_v1.MutSHMapVote]\\nPreviewPacks=SHMapPack_Bow_v1.BowPreviewPack\\n%s\\nDefaultColumns=3\\nbAutoFocusSearch=True\\n" "$PREVIEW_LINE" > "$TARGET_SH_INI"
+    printf "[SHMapVote_v2.MutSHMapVote]\\nPreviewPacks=SHMapPack_Bow_v2.BowPreviewPack\\n%s\\nDefaultColumns=3\\nbAutoFocusSearch=True\\n" "$PREVIEW_LINE" > "$TARGET_SH_INI"
   fi
   echo "[3/4] Created SHMapVote.ini with $PREVIEW_LINE"
 else
-  patch_ini_line "$TARGET_SH_INI" "[SHMapVote_v1.MutSHMapVote]" "$PREVIEW_LINE" 0
+  patch_ini_line "$TARGET_SH_INI" "[SHMapVote_v2.MutSHMapVote]" "$PREVIEW_LINE" 0
   echo "[3/4] Updated SHMapVote.ini with $PREVIEW_LINE"
 fi
 
@@ -648,14 +648,16 @@ def main() -> int:
         added_pkg = False
         for line in base_make.splitlines():
             low_l = line.strip().lower()
-            if low_l.startswith("editpackages=shmappack_bow_v1"):
-                # Only include SHMapPack_Bow_v1 if its source exists; SHMapVote_v1 is already compiled
-                if (root / "SHMapPack_Bow_v1" / "Classes").is_dir():
+            if low_l.startswith("editpackages=shmappack_bow_v2"):
+                if (root / "SHMapPack_Bow_v2" / "Classes").is_dir():
                     addon_make_lines.append(line)
                 addon_make_lines.append(f"EditPackages={pack_name}")
                 added_pkg = True
-            elif low_l.startswith("editpackages=shmapvote_v1"):
-                if (root / "SHMapVote_v1" / "Classes").is_dir():
+            elif low_l.startswith("editpackages=shmappackbase"):
+                if (root / "SHMapPackBase" / "Classes").is_dir():
+                    addon_make_lines.append(line)
+            elif low_l.startswith("editpackages=shmapvote_v2"):
+                if (root / "SHMapVote_v2" / "Classes").is_dir():
                     addon_make_lines.append(line)
             else:
                 addon_make_lines.append(line)
