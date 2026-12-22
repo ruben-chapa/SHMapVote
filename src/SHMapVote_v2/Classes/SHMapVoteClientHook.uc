@@ -20,16 +20,23 @@ var bool bRatingsRequested;     // client: asked the server for the totals
 var bool bRatingsSending;       // server: this client asked, so it gets updates too
 var int RatingSendPos;          // server: next SHMapRatingsStore entry to send
 
+// This player's own rating of each map by xVoting map index (1 = like,
+// -1 = dislike, 0 = none), so the vote window can rate any selected map.
+var array<int> MyVotes;         // client
+var int MyVoteSendPos;          // server: next SHMapRatingsStore.PlayerVotes entry to check
+var string MyHash;              // server: this player's hash, as the store keys votes
+var float LastRateTime;         // server: ServerRateMap is limited to a few calls a second
+
 replication
 {
     reliable if ( Role == ROLE_Authority )
         PlayerOwner, PackListCSV, DefaultColumns, bAutoFocusSearch, bShowRatingTotals, CurrentMapName, MyCurrentMapVote;
 
     reliable if ( Role == ROLE_Authority )
-        ClientOpenSHVote, ClientReceiveRatings, ClientUpdateRating;
+        ClientOpenSHVote, ClientReceiveRatings, ClientUpdateRating, ClientReceiveMyVotes, ClientUpdateMyVote;
 
     reliable if ( Role < ROLE_Authority )
-        ServerRateCurrentMap, ServerRequestRatings;
+        ServerRateCurrentMap, ServerRequestRatings, ServerRateMap;
 }
 
 simulated event PostBeginPlay()
@@ -135,6 +142,25 @@ function ServerRateCurrentMap(int VoteVal)
     }
 }
 
+// Server: rate any map in the vote list (the map selected in the vote window).
+function ServerRateMap(int MapIdx, int VoteVal)
+{
+    local MutSHMapVote Mut;
+    local PlayerController PC;
+
+    // Each rating that changes something rewrites SHMapRatings.ini
+    if ( Level.TimeSeconds - LastRateTime < 0.25 && LastRateTime > 0 )
+        return;
+    LastRateTime = Level.TimeSeconds;
+
+    PC = PlayerOwner;
+    if ( PC == None )
+        PC = PlayerController(Owner);
+    Mut = FindMutator();
+    if ( PC != None && Mut != None )
+        Mut.RateMapByIndex(PC, MapIdx, VoteVal);
+}
+
 function MutSHMapVote FindMutator()
 {
     local MutSHMapVote Mut;
@@ -152,7 +178,50 @@ function ServerRequestRatings()
         return;
     bRatingsSending = True;
     RatingSendPos = 0;
+    MyVoteSendPos = 0;
     GotoState('SendingRatings');
+}
+
+// Server: sends up to 16 of this player's own ratings as "MapIndex:Vote,"
+// entries, checking at most 400 stored votes per call. Returns True while
+// there are more to check.
+function bool SendMyVotesChunk()
+{
+    local MutSHMapVote Mut;
+    local PlayerController PC;
+    local string Packed;
+    local int n, Checked, MapIdx;
+
+    Mut = FindMutator();
+    if ( Mut == None || Mut.RatingsStore == None )
+        return False;
+    if ( MyHash == "" )
+    {
+        PC = PlayerOwner;
+        if ( PC == None )
+            PC = PlayerController(Owner);
+        MyHash = Mut.GetPlayerHashSafe(PC);
+        if ( MyHash == "" )
+            return False;
+    }
+
+    while ( MyVoteSendPos < Mut.RatingsStore.PlayerVotes.Length && n < 16 && Checked < 400 )
+    {
+        if ( Mut.RatingsStore.PlayerVotes[MyVoteSendPos].PlayerHash ~= MyHash )
+        {
+            MapIdx = Mut.VoteIndexOfMap(Mut.RatingsStore.PlayerVotes[MyVoteSendPos].MapName);
+            if ( MapIdx >= 0 )
+            {
+                Packed $= MapIdx $ ":" $ Mut.RatingsStore.PlayerVotes[MyVoteSendPos].Vote $ ",";
+                n++;
+            }
+        }
+        MyVoteSendPos++;
+        Checked++;
+    }
+    if ( Packed != "" )
+        ClientReceiveMyVotes(Packed);
+    return MyVoteSendPos < Mut.RatingsStore.PlayerVotes.Length;
 }
 
 // Server: sends up to 16 rated maps as "MapIndex:Up:Down," entries. Returns
@@ -192,7 +261,46 @@ state SendingRatings
 Begin:
     while ( SendRatingsChunk() )
         Sleep(0.1);
+    while ( SendMyVotesChunk() )
+        Sleep(0.1);
     GotoState('');
+}
+
+simulated function ClientReceiveMyVotes(string Packed)
+{
+    local array<string> Entries, Parts;
+    local int i;
+
+    Split(Packed, ",", Entries);
+    for ( i = 0; i < Entries.Length; i++ )
+    {
+        if ( Split(Entries[i], ":", Parts) == 2 )
+            SetMyMapVote(int(Parts[0]), int(Parts[1]));
+    }
+    RatingsSerial++;
+}
+
+// The server recorded this player's rating of a map.
+simulated function ClientUpdateMyVote(int MapIdx, int VoteVal)
+{
+    SetMyMapVote(MapIdx, VoteVal);
+    RatingsSerial++;
+}
+
+simulated function SetMyMapVote(int MapIdx, int VoteVal)
+{
+    if ( MapIdx < 0 || MapIdx > 16383 )
+        return;
+    if ( MapIdx >= MyVotes.Length )
+        MyVotes.Length = MapIdx + 1;
+    MyVotes[MapIdx] = VoteVal;
+}
+
+simulated function int GetMyMapVote(int MapIdx)
+{
+    if ( MapIdx >= 0 && MapIdx < MyVotes.Length )
+        return MyVotes[MapIdx];
+    return 0;
 }
 
 simulated function ClientReceiveRatings(string Packed)
@@ -209,7 +317,7 @@ simulated function ClientReceiveRatings(string Packed)
     RatingsSerial++;
 }
 
-// Someone rated the current map: its new totals.
+// Someone rated a map: its new totals.
 simulated function ClientUpdateRating(int MapIdx, int Up, int Down)
 {
     SetMapRating(MapIdx, Up, Down);

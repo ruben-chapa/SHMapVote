@@ -163,26 +163,55 @@ function SHMapVoteClientHook FindHookFor(PlayerController PC)
     return None;
 }
 
+// The current map: !like / !dislike, mutate like / dislike, and the vote
+// window's rate bar when no other map is selected.
 function SubmitPlayerRating(PlayerController PC, int VoteVal)
 {
-    local string PHash, VoteLabel;
-    local int Outcome;
+    RateMap(PC, CurrentMapName, VoteVal);
+}
+
+// The map selected in the vote window, by xVoting map index.
+function RateMapByIndex(PlayerController PC, int MapIdx, int VoteVal)
+{
+    local xVotingHandler VH;
+
+    VH = xVotingHandler(Level.Game.VotingHandler);
+    if ( VH == None || MapIdx < 0 || MapIdx >= VH.MapList.Length )
+        return;
+    RateMap(PC, VH.MapList[MapIdx].MapName, VoteVal);
+}
+
+function RateMap(PlayerController PC, string MapName, int VoteVal)
+{
+    local string PHash, VoteLabel, DateStr;
+    local int Outcome, MapIdx;
+    local bool bCurrent;
     local SHMapVoteClientHook H;
 
-    if ( PC == None || RatingsStore == None || (VoteVal != 1 && VoteVal != -1) )
+    if ( PC == None || RatingsStore == None || MapName == "" || (VoteVal != 1 && VoteVal != -1) )
         return;
 
     PHash = GetPlayerHashSafe(PC);
     if ( PHash == "" )
         return;
 
-    Outcome = RatingsStore.RecordPlayerVote(CurrentMapName, PHash, VoteVal, FormatDate());
+    // Only the map being played gets a LastPlayed date
+    bCurrent = (MapName ~= CurrentMapName);
+    if ( bCurrent )
+        DateStr = FormatDate();
+    Outcome = RatingsStore.RecordPlayerVote(MapName, PHash, VoteVal, DateStr);
 
     H = FindHookFor(PC);
     if ( H != None )
-        H.MyCurrentMapVote = VoteVal;
+    {
+        if ( bCurrent )
+            H.MyCurrentMapVote = VoteVal;
+        MapIdx = VoteIndexOfMap(MapName);
+        if ( MapIdx >= 0 && H.bRatingsSending )
+            H.ClientUpdateMyVote(MapIdx, VoteVal);
+    }
     if ( Outcome != 0 )
-        SendMapRatingToAll(CurrentMapName);
+        SendMapRatingToAll(MapName);
 
     if ( VoteVal == 1 )
         VoteLabel = "Thumbs Up";
@@ -190,11 +219,11 @@ function SubmitPlayerRating(PlayerController PC, int VoteVal)
         VoteLabel = "Thumbs Down";
 
     if ( Outcome == 0 )
-        PC.ClientMessage("SHMapVote: You already rated " $ CurrentMapName $ " " $ VoteLabel $ ".");
+        PC.ClientMessage("SHMapVote: You already rated " $ MapName $ " " $ VoteLabel $ ".");
     else if ( Outcome == 2 )
-        PC.ClientMessage("SHMapVote: Updated rating for " $ CurrentMapName $ " to " $ VoteLabel $ ".");
+        PC.ClientMessage("SHMapVote: Updated rating for " $ MapName $ " to " $ VoteLabel $ ".");
     else
-        PC.ClientMessage("SHMapVote: Rated " $ CurrentMapName $ " " $ VoteLabel $ ". Thanks!");
+        PC.ClientMessage("SHMapVote: Rated " $ MapName $ " " $ VoteLabel $ ". Thanks!");
 }
 
 // The map's index in xVoting's map list, which is also its index in every
