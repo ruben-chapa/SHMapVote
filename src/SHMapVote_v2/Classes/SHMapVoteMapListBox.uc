@@ -27,3 +27,10 @@ function LoadList(VotingReplicationInfo LoadVRI)
     }
     ChangeGameType(g);
 }
+
+defaultproperties
+{
+    // Right-click "View Screenshot and Description": xVoting's window, but
+    // with the picture inside its frame (see SHMapInfoPage)
+    MapInfoPage="SHMapVote_v2.SHMapInfoPage"
+}
