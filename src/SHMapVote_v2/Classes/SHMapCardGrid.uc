@@ -631,6 +631,8 @@ function bool InternalOnDblClick(GUIComponent Sender)
     local int HitPos;
     local float Now;
 
+    if ( !bVisible )
+        return False;
     if ( Controller == None )
         return True;
 
