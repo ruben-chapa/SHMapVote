@@ -15,6 +15,7 @@ var int CurrentGameConfigIdx;
 var int SortMode; // 0=A-Z, 1=Most Played, 2=Least Played, 3=Seq, 4=Votes
 var int TotalInGametype;
 var int LocalRatingVote;
+var int SeenMapVote, SeenGameVote; // Server-recorded vote last shown on the cards
 var string CachedCurrentMap;
 var bool bUseAutoFocus;
 var bool bPendingAutoFocus;
@@ -196,6 +197,9 @@ function InternalOnOpen()
     g_MapGrid.SetPreviewSource(MVRI, Packs);
     UpdateColsCaption();
     UpdateRateUI();
+    SeenMapVote = -2;
+    SeenGameVote = -2;
+    SyncServerVote(class'SHMapVoteClientHook'.static.FindHook(PlayerOwner()));
 
     d = co_GameType.MyComboBox.List.FindExtra(string(MVRI.CurrentGameConfig));
     if ( d > -1 )
@@ -233,6 +237,22 @@ event Timer()
         CachedCurrentMap = Hook.CurrentMapName;
         UpdateRateUI();
     }
+    SyncServerVote(Hook);
+}
+
+// Mark the card the server has recorded as this player's vote. The window is
+// created again each time it opens, so this restores the mark after reopening,
+// and a vote the server refused never gets marked.
+function SyncServerVote(SHMapVoteClientHook Hook)
+{
+    if ( Hook == None )
+        return;
+    if ( Hook.MyMapVote == SeenMapVote && Hook.MyGameVote == SeenGameVote )
+        return;
+
+    SeenMapVote = Hook.MyMapVote;
+    SeenGameVote = Hook.MyGameVote;
+    g_MapGrid.SetLocalVote(SeenMapVote, SeenGameVote);
 }
 
 function UpdateRateUI()
@@ -564,6 +584,7 @@ function UpdateMapVoteCount(int UpdatedIndex, bool bRemoved)
 {
     Super.UpdateMapVoteCount(UpdatedIndex, bRemoved);
     g_MapGrid.RefreshVoteCounts(CurrentGameConfigIdx);
+    SyncServerVote(class'SHMapVoteClientHook'.static.FindHook(PlayerOwner()));
     if ( SortMode == 4 )
         ApplyFilterAndSort();
     else
@@ -573,6 +594,7 @@ function UpdateMapVoteCount(int UpdatedIndex, bool bRemoved)
 function SendVote(GUIComponent Sender)
 {
     local int MapIndex, GameConfigIndex;
+    local PlayerReplicationInfo PRI;
 
     if ( Sender == lb_VoteCountListBox.List )
     {
@@ -584,9 +606,15 @@ function SendVote(GUIComponent Sender)
     if ( MapIndex > -1 )
     {
         GameConfigIndex = CurrentGameConfigIdx;
-        if ( MVRI.MapList[MapIndex].bEnabled || PlayerOwner().PlayerReplicationInfo.bAdmin )
+        PRI = PlayerOwner().PlayerReplicationInfo;
+        if ( PRI != None && PRI.bOnlySpectator && !PRI.bAdmin )
         {
-            g_MapGrid.SetLocalVote(MapIndex, GameConfigIndex);
+            // xVoting ignores map votes from spectators, so say so here
+            l_SelectedInfo.Caption = class'xVotingHandler'.default.lmsgSpectatorsCantVote;
+        }
+        else if ( MVRI.MapList[MapIndex].bEnabled || (PRI != None && PRI.bAdmin) )
+        {
+            // The card is marked as your vote once the server has recorded it (SyncServerVote)
             MVRI.SendMapVote(MapIndex, GameConfigIndex);
             UpdateSelectedInfo(MapIndex);
         }
