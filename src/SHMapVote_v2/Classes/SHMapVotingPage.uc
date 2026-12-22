@@ -14,7 +14,7 @@ var automated GUIButton         b_View;
 var automated GUILabel          l_VoteSummary;
 
 var int CurrentGameConfigIdx;
-var int SortMode; // 0=A-Z, 1=Most Played, 2=Least Played, 3=Seq, 4=Votes
+var int SortMode; // 0=A-Z, 1=Most Played, 2=Least Played, 3=Seq, 4=Votes, 5=Likes
 var int TotalInGametype;
 var int LocalRatingVote;
 var string CachedCurrentMap;
@@ -24,6 +24,8 @@ var bool bAspectAdjusted;
 var bool bListView;        // Text list instead of picture cards
 var bool bListLoaded;
 var int ListGameConfigIdx;
+var SHMapVoteClientHook RatingsHook; // like/dislike totals; set before sorting
+var int SeenRatingsSerial;
 
 function InitComponent(GUIController MyController, GUIComponent MyOwner)
 {
@@ -94,9 +96,10 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     bListView = class'SHMapVoteClientPrefs'.default.bListView;
     ApplyViewLayout();
 
-    // The player's last Cards sort (List view's sort is kept by the list)
+    // The player's last Cards sort (List view's sort is kept by the list);
+    // Sort: Likes only while the server shows the totals
     SortMode = class'SHMapVoteClientPrefs'.default.CardSortMode;
-    if ( SortMode < 0 || SortMode > 4 )
+    if ( SortMode < 0 || SortMode > 5 || (SortMode == 5 && !ShowRatingTotals()) )
         SortMode = 0;
     UpdateSortCaption();
     UpdateColsCaption();
@@ -248,6 +251,57 @@ event Timer()
         CachedCurrentMap = Hook.CurrentMapName;
         UpdateRateUI();
     }
+    if ( Hook != None && g_MapGrid.RatingsHook != Hook )
+        g_MapGrid.RatingsHook = Hook; // the cards draw the counts
+    if ( Hook != None && Hook.RatingsSerial != SeenRatingsSerial )
+    {
+        SeenRatingsSerial = Hook.RatingsSerial;
+        RatingsHook = Hook;
+        RatingsChanged();
+    }
+}
+
+// New like/dislike totals arrived. Re-sort only when the order depends on them,
+// and keep the scroll position, so the list doesn't jump while someone browses it.
+function RatingsChanged()
+{
+    local int KeepTop;
+
+    if ( !bListView && SortMode == 5 )
+    {
+        KeepTop = g_MapGrid.TopRow;
+        ApplyFilterAndSort();
+        g_MapGrid.SetTopRow(KeepTop);
+        return;
+    }
+    if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None
+        && lb_MapListBox.List.SortColumn >= 4 )
+        ResortTextList(); // sorted by Likes or Dislikes
+    UpdateSelectedInfo(GetSelectedMap());
+}
+
+// Players see like/dislike totals only if the server admin turned on
+// MutSHMapVote.bShowRatingTotals; by default ratings stay hidden.
+function bool ShowRatingTotals()
+{
+    local SHMapVoteClientHook Hook;
+
+    Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
+    return Hook != None && Hook.bShowRatingTotals;
+}
+
+function int MapLikes(int MapIndex)
+{
+    if ( RatingsHook != None )
+        return RatingsHook.GetMapUps(MapIndex);
+    return 0;
+}
+
+function int MapDislikes(int MapIndex)
+{
+    if ( RatingsHook != None )
+        return RatingsHook.GetMapDowns(MapIndex);
+    return 0;
 }
 
 function UpdateRateUI()
@@ -353,7 +407,9 @@ function bool ClearSearchClicked(GUIComponent Sender)
 
 function bool SortButtonClicked(GUIComponent Sender)
 {
-    SortMode = (SortMode + 1) % 5;
+    SortMode = (SortMode + 1) % 6;
+    if ( SortMode == 5 && !ShowRatingTotals() )
+        SortMode = 0; // no Sort: Likes without the totals
     class'SHMapVoteClientPrefs'.default.CardSortMode = SortMode;
     class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
     UpdateSortCaption();
@@ -543,6 +599,7 @@ function UpdateSortCaption()
         case 2: b_Sort.Caption = "Sort: Least"; break;
         case 3: b_Sort.Caption = "Sort: Seq"; break;
         case 4: b_Sort.Caption = "Sort: Votes"; break;
+        case 5: b_Sort.Caption = "Sort: Likes"; break;
     }
 }
 
@@ -583,6 +640,9 @@ function UpdateSelectedInfo(int MapIndex)
       $ "   |   Played: " $ string(MVRI.MapList[MapIndex].PlayCount)
       $ "   |   Seq: " $ string(MVRI.MapList[MapIndex].Sequence)
       $ "   |   Votes: " $ string(g_MapGrid.GetMapVotes(MapIndex));
+    if ( ShowRatingTotals() )
+        S $= "   |   Likes: " $ string(MapLikes(MapIndex))
+          $ "   |   Dislikes: " $ string(MapDislikes(MapIndex));
     if ( !MVRI.MapList[MapIndex].bEnabled )
         S $= "   [COOLDOWN]";
     l_SelectedInfo.Caption = S;
@@ -627,6 +687,22 @@ function int CompareMaps(int A, int B)
         case 4: // Votes desc
             VA = g_MapGrid.GetMapVotes(A);
             VB = g_MapGrid.GetMapVotes(B);
+            if ( VA != VB )
+            {
+                if ( VA > VB )
+                    return -1;
+                return 1;
+            }
+            break;
+
+        case 5: // Likes desc, then fewer dislikes first
+            VA = MapLikes(A);
+            VB = MapLikes(B);
+            if ( VA == VB )
+            {
+                VA = MapDislikes(B);
+                VB = MapDislikes(A);
+            }
             if ( VA != VB )
             {
                 if ( VA > VB )
@@ -708,6 +784,8 @@ function ApplyFilterAndSort()
         return;
 
     PrevSelectedMap = g_MapGrid.GetSelectedMapIndex();
+    RatingsHook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
+    g_MapGrid.RatingsHook = RatingsHook;
     g_MapGrid.RefreshVoteCounts(CurrentGameConfigIdx);
     g_MapGrid.VisibleMaps.Length = 0;
     TotalInGametype = 0;
@@ -845,6 +923,14 @@ function ResortTextList()
     KeepTop = L.Top;
     SyncTextList();
     L.SetTopItem(KeepTop);
+}
+
+function Free()
+{
+    RatingsHook = None;
+    if ( g_MapGrid != None )
+        g_MapGrid.RatingsHook = None;
+    Super.Free();
 }
 
 function SendVote(GUIComponent Sender)

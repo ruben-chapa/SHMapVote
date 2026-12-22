@@ -1,10 +1,17 @@
-// xVoting's map list box, making an SHMapVoteMapList (with the Votes column)
-// for each game type instead of xVoting's list.
+// xVoting's map list box, making one of our lists for each game type instead
+// of xVoting's list: an SHMapVoteRatingsMapList (Votes, Likes and Dislikes
+// columns) when the server shows rating totals (MutSHMapVote.bShowRatingTotals),
+// otherwise an SHMapVoteMapList (Votes column).
 class SHMapVoteMapListBox extends MapVoteMultiColumnListBox;
 
 // The list class to make for each game type.
 function class<SHMapVoteMapList> GetListClass()
 {
+    local SHMapVoteClientHook Hook;
+
+    Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
+    if ( Hook != None && Hook.bShowRatingTotals )
+        return class'SHMapVoteRatingsMapList';
     return class'SHMapVoteMapList';
 }
 
@@ -26,6 +33,18 @@ function LoadList(VotingReplicationInfo LoadVRI)
             g = i;
     }
     ChangeGameType(g);
+}
+
+function Free()
+{
+    local int i;
+
+    for ( i = 0; i < ListArray.Length; i++ )
+    {
+        if ( SHMapVoteRatingsMapList(ListArray[i]) != None )
+            SHMapVoteRatingsMapList(ListArray[i]).Hook = None;
+    }
+    Super.Free();
 }
 
 defaultproperties

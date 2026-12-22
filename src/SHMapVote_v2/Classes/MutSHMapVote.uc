@@ -4,12 +4,17 @@ class MutSHMapVote extends Mutator
 var config array<string> PreviewPacks;
 var config int DefaultColumns;
 var config bool bAutoFocusSearch;
+// Show players each map's like and dislike totals (List view columns, card
+// counts, Sort: Likes). Off by default, so ratings don't bias map votes; when
+// off, the server never sends the totals to players.
+var config bool bShowRatingTotals;
 
 var string CachedPackCSV;
 var string CurrentMapName;
 var SHMapRatingsStore RatingsStore;
 var SHMapVoteBroadcastHandler VoteBH;
 var bool bMatchPlayedRecorded;
+var array<int> RatingVoteIndex; // xVoting map index of each RatingsStore entry; -1 = not in the vote list, -2 = not looked up yet
 
 function PostBeginPlay()
 {
@@ -134,6 +139,7 @@ function EnsureHooks()
                 H.PackListCSV = CachedPackCSV;
                 H.DefaultColumns = DefaultColumns;
                 H.bAutoFocusSearch = bAutoFocusSearch;
+                H.bShowRatingTotals = bShowRatingTotals;
                 H.CurrentMapName = CurrentMapName;
                 if ( RatingsStore != None )
                 {
@@ -175,6 +181,8 @@ function SubmitPlayerRating(PlayerController PC, int VoteVal)
     H = FindHookFor(PC);
     if ( H != None )
         H.MyCurrentMapVote = VoteVal;
+    if ( Outcome != 0 )
+        SendMapRatingToAll(CurrentMapName);
 
     if ( VoteVal == 1 )
         VoteLabel = "Thumbs Up";
@@ -187,6 +195,61 @@ function SubmitPlayerRating(PlayerController PC, int VoteVal)
         PC.ClientMessage("SHMapVote: Updated rating for " $ CurrentMapName $ " to " $ VoteLabel $ ".");
     else
         PC.ClientMessage("SHMapVote: Rated " $ CurrentMapName $ " " $ VoteLabel $ ". Thanks!");
+}
+
+// The map's index in xVoting's map list, which is also its index in every
+// player's vote window; -1 if it isn't in the list.
+function int VoteIndexOfMap(string MapName)
+{
+    local xVotingHandler VH;
+    local int i;
+
+    VH = xVotingHandler(Level.Game.VotingHandler);
+    if ( VH == None )
+        return -1;
+    for ( i = 0; i < VH.MapList.Length; i++ )
+    {
+        if ( VH.MapList[i].MapName ~= MapName )
+            return i;
+    }
+    return -1;
+}
+
+// VoteIndexOfMap for RatingsStore entry R, looked up once per entry (entries
+// are only ever added, so the positions don't change).
+function int VoteIndexOfRating(int R)
+{
+    local xVotingHandler VH;
+
+    if ( RatingsStore == None || R < 0 || R >= RatingsStore.Ratings.Length )
+        return -1;
+    VH = xVotingHandler(Level.Game.VotingHandler);
+    if ( VH == None || VH.MapList.Length == 0 )
+        return -1; // map list not loaded yet: look again next time
+    while ( RatingVoteIndex.Length <= R )
+        RatingVoteIndex[RatingVoteIndex.Length] = -2;
+    if ( RatingVoteIndex[R] == -2 )
+        RatingVoteIndex[R] = VoteIndexOfMap(RatingsStore.Ratings[R].MapName);
+    return RatingVoteIndex[R];
+}
+
+// Send a map's new like and dislike totals to every player who has the others.
+function SendMapRatingToAll(string MapName)
+{
+    local SHMapVoteClientHook H;
+    local int R, MapIdx;
+
+    if ( RatingsStore == None || !bShowRatingTotals )
+        return;
+    R = RatingsStore.FindMapIndex(MapName);
+    MapIdx = VoteIndexOfRating(R);
+    if ( MapIdx < 0 )
+        return;
+    foreach DynamicActors(class'SHMapVoteClientHook', H)
+    {
+        if ( H.bRatingsSending )
+            H.ClientUpdateRating(MapIdx, RatingsStore.Ratings[R].Up, RatingsStore.Ratings[R].Down);
+    }
 }
 
 static function string CsvField(string S)
@@ -281,6 +344,7 @@ defaultproperties
     PreviewPacks(0)="SHMapPack_Bow_v2.BowPreviewPack"
     DefaultColumns=3
     bAutoFocusSearch=True
+    bShowRatingTotals=False
     FriendlyName="SH Visual Map Picker & Ratings"
     Description="Visual thumbnail card-grid map voting with live search and in-game Thumbs Up/Down map ratings."
 }

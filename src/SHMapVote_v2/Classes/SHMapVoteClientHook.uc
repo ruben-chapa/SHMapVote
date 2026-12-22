@@ -4,6 +4,7 @@ var PlayerController PlayerOwner;
 var string PackListCSV;
 var int DefaultColumns;
 var bool bAutoFocusSearch;
+var bool bShowRatingTotals; // MutSHMapVote.bShowRatingTotals: players see like/dislike totals
 var string CurrentMapName;
 var int MyCurrentMapVote; // 0 = none, 1 = Up, -1 = Down
 
@@ -11,16 +12,24 @@ var bool bHooked;
 var string OrigMapVotingMenu;
 var string OrigCustomMapVotingMenu;
 
+// Like and dislike totals by xVoting map index (the order of the vote window's
+// map list), for the List view columns and "Sort: Likes". Client side.
+var array<int> MapUps, MapDowns;
+var int RatingsSerial;          // changes whenever the totals do
+var bool bRatingsRequested;     // client: asked the server for the totals
+var bool bRatingsSending;       // server: this client asked, so it gets updates too
+var int RatingSendPos;          // server: next SHMapRatingsStore entry to send
+
 replication
 {
     reliable if ( Role == ROLE_Authority )
-        PlayerOwner, PackListCSV, DefaultColumns, bAutoFocusSearch, CurrentMapName, MyCurrentMapVote;
+        PlayerOwner, PackListCSV, DefaultColumns, bAutoFocusSearch, bShowRatingTotals, CurrentMapName, MyCurrentMapVote;
 
     reliable if ( Role == ROLE_Authority )
-        ClientOpenSHVote;
+        ClientOpenSHVote, ClientReceiveRatings, ClientUpdateRating;
 
     reliable if ( Role < ROLE_Authority )
-        ServerRateCurrentMap;
+        ServerRateCurrentMap, ServerRequestRatings;
 }
 
 simulated event PostBeginPlay()
@@ -63,7 +72,13 @@ simulated function PlayerController ResolveLocalPC()
 simulated event Timer()
 {
     TryHookNow();
-    if ( bHooked )
+    // Ask once the hook is owned here: the server only takes calls from the owner
+    if ( bHooked && !bRatingsRequested && Owner != None )
+    {
+        bRatingsRequested = True;
+        ServerRequestRatings();
+    }
+    if ( bHooked && bRatingsRequested )
         SetTimer(0.0, False);
 }
 
@@ -118,6 +133,114 @@ function ServerRateCurrentMap(int VoteVal)
         Mut.SubmitPlayerRating(PC, VoteVal);
         break;
     }
+}
+
+function MutSHMapVote FindMutator()
+{
+    local MutSHMapVote Mut;
+
+    foreach DynamicActors(class'MutSHMapVote', Mut)
+        return Mut;
+    return None;
+}
+
+// Server: send this player the like and dislike totals of every rated map in
+// the vote list, a few at a time (state SendingRatings).
+function ServerRequestRatings()
+{
+    if ( bRatingsSending )
+        return;
+    bRatingsSending = True;
+    RatingSendPos = 0;
+    GotoState('SendingRatings');
+}
+
+// Server: sends up to 16 rated maps as "MapIndex:Up:Down," entries. Returns
+// True while there are more to send.
+function bool SendRatingsChunk()
+{
+    local MutSHMapVote Mut;
+    local string Packed;
+    local int n, MapIdx;
+
+    // With bShowRatingTotals off, players get no totals at all
+    Mut = FindMutator();
+    if ( Mut == None || Mut.RatingsStore == None || !Mut.bShowRatingTotals )
+        return False;
+
+    while ( RatingSendPos < Mut.RatingsStore.Ratings.Length && n < 16 )
+    {
+        if ( Mut.RatingsStore.Ratings[RatingSendPos].Up > 0 || Mut.RatingsStore.Ratings[RatingSendPos].Down > 0 )
+        {
+            MapIdx = Mut.VoteIndexOfRating(RatingSendPos);
+            if ( MapIdx >= 0 )
+            {
+                Packed $= MapIdx $ ":" $ Mut.RatingsStore.Ratings[RatingSendPos].Up
+                    $ ":" $ Mut.RatingsStore.Ratings[RatingSendPos].Down $ ",";
+                n++;
+            }
+        }
+        RatingSendPos++;
+    }
+    if ( Packed != "" )
+        ClientReceiveRatings(Packed);
+    return RatingSendPos < Mut.RatingsStore.Ratings.Length;
+}
+
+state SendingRatings
+{
+Begin:
+    while ( SendRatingsChunk() )
+        Sleep(0.1);
+    GotoState('');
+}
+
+simulated function ClientReceiveRatings(string Packed)
+{
+    local array<string> Entries, Parts;
+    local int i;
+
+    Split(Packed, ",", Entries);
+    for ( i = 0; i < Entries.Length; i++ )
+    {
+        if ( Split(Entries[i], ":", Parts) == 3 )
+            SetMapRating(int(Parts[0]), int(Parts[1]), int(Parts[2]));
+    }
+    RatingsSerial++;
+}
+
+// Someone rated the current map: its new totals.
+simulated function ClientUpdateRating(int MapIdx, int Up, int Down)
+{
+    SetMapRating(MapIdx, Up, Down);
+    RatingsSerial++;
+}
+
+simulated function SetMapRating(int MapIdx, int Up, int Down)
+{
+    if ( MapIdx < 0 || MapIdx > 16383 )
+        return;
+    if ( MapIdx >= MapUps.Length )
+    {
+        MapUps.Length = MapIdx + 1;
+        MapDowns.Length = MapIdx + 1;
+    }
+    MapUps[MapIdx] = Up;
+    MapDowns[MapIdx] = Down;
+}
+
+simulated function int GetMapUps(int MapIdx)
+{
+    if ( MapIdx >= 0 && MapIdx < MapUps.Length )
+        return MapUps[MapIdx];
+    return 0;
+}
+
+simulated function int GetMapDowns(int MapIdx)
+{
+    if ( MapIdx >= 0 && MapIdx < MapDowns.Length )
+        return MapDowns[MapIdx];
+    return 0;
 }
 
 simulated function ClientOpenSHVote()
@@ -193,6 +316,7 @@ defaultproperties
 {
     DefaultColumns=3
     bAutoFocusSearch=True
+    bShowRatingTotals=False
     MyCurrentMapVote=0
     bOnlyRelevantToOwner=True
     bAlwaysRelevant=False
