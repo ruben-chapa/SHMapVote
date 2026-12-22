@@ -27,10 +27,11 @@ Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v2_
 ---
 
 ## In-Game Map Ratings & CSV Export (New in `v2`)
-- **How players rate the current / just-finished map:**
+- **How players rate maps:**
   - **Chat commands (in game or vote screen chat):** `!like` or `!dislike` (case-insensitive, suppressed from public chat with a private confirmation message to the voter).
   - **Console commands:** `mutate like` or `mutate dislike`.
   - **1-Click Rating Banner:** Full-width `RATE CURRENT MAP` banner in the Map Voting window with custom Thumbs Up / Thumbs Down icon buttons (`LIKE` / `DISLIKE`, turning solid green `LIKED` or red `DISLIKED`) plus a mini preview thumbnail of the current map when available.
+  - **Any map in the vote window:** clicking a map card or list row points the banner at that map (`RATE MAP:`), so players can rate any map in the list. A double-click, Enter or Submit still votes for it as the next map. Chat and console commands always rate the current map.
 - **Anti-spam & zero bias:**
   - Votes are deduplicated per map by `PlayerIDHash` (players can flip between Up and Down without inflating `UniqueRaters`).
   - By default, community scores are **hidden** from players and there is **no** "Top Rated" sort option, keeping map voting unbiased.
