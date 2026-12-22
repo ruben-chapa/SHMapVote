@@ -95,6 +95,19 @@ function string BuildPackCSV()
 function Timer()
 {
     EnsureHooks();
+    ApplyQueuedRatings();
+    SaveRatingsIfChanged();
+}
+
+// The store only marks itself changed when a rating is recorded; write
+// SHMapRatings.ini at most once a second (and on map change, ServerTraveling).
+function SaveRatingsIfChanged()
+{
+    if ( RatingsStore != None && RatingsStore.bDirty )
+    {
+        RatingsStore.SaveConfig();
+        RatingsStore.bDirty = False;
+    }
 }
 
 function string GetPlayerHashSafe(PlayerController PC)
@@ -181,15 +194,89 @@ function RateMapByIndex(PlayerController PC, int MapIdx, int VoteVal)
     RateMap(PC, VH.MapList[MapIdx].MapName, VoteVal);
 }
 
+// Every rating comes through here. A player gets at most four a second; a
+// faster one is queued and recorded by the Timer (ApplyQueuedRatings), so the
+// player's last click always counts and their buttons stay right.
 function RateMap(PlayerController PC, string MapName, int VoteVal)
+{
+    local SHMapVoteClientHook H;
+    local int i;
+
+    if ( PC == None || RatingsStore == None || MapName == "" || (VoteVal != 1 && VoteVal != -1) )
+        return;
+
+    H = FindHookFor(PC);
+    if ( H != None )
+    {
+        if ( H.LastRateTime > 0 && Level.TimeSeconds - H.LastRateTime < 0.25 )
+        {
+            QueueRating(H, MapName, VoteVal);
+            return;
+        }
+        H.LastRateTime = Level.TimeSeconds;
+        // This rating replaces one still queued for the same map
+        for ( i = H.QueuedMaps.Length - 1; i >= 0; i-- )
+        {
+            if ( H.QueuedMaps[i] ~= MapName )
+            {
+                H.QueuedMaps.Remove(i, 1);
+                H.QueuedVotes.Remove(i, 1);
+            }
+        }
+    }
+    RecordRating(PC, H, MapName, VoteVal);
+}
+
+function QueueRating(SHMapVoteClientHook H, string MapName, int VoteVal)
+{
+    local int i;
+
+    for ( i = 0; i < H.QueuedMaps.Length; i++ )
+    {
+        if ( H.QueuedMaps[i] ~= MapName )
+        {
+            H.QueuedVotes[i] = VoteVal;
+            return;
+        }
+    }
+    if ( H.QueuedMaps.Length >= 16 )
+        return; // nobody rates 16 maps in a second by hand
+    i = H.QueuedMaps.Length;
+    H.QueuedMaps.Length = i + 1;
+    H.QueuedVotes.Length = i + 1;
+    H.QueuedMaps[i] = MapName;
+    H.QueuedVotes[i] = VoteVal;
+}
+
+function ApplyQueuedRatings()
+{
+    local SHMapVoteClientHook H;
+    local PlayerController PC;
+    local string MapName;
+    local int VoteVal;
+
+    foreach DynamicActors(class'SHMapVoteClientHook', H)
+    {
+        PC = H.PlayerOwner;
+        if ( PC == None )
+            PC = PlayerController(H.Owner);
+        while ( H.QueuedMaps.Length > 0 )
+        {
+            MapName = H.QueuedMaps[0];
+            VoteVal = H.QueuedVotes[0];
+            H.QueuedMaps.Remove(0, 1);
+            H.QueuedVotes.Remove(0, 1);
+            if ( PC != None )
+                RecordRating(PC, H, MapName, VoteVal);
+        }
+    }
+}
+
+function RecordRating(PlayerController PC, SHMapVoteClientHook H, string MapName, int VoteVal)
 {
     local string PHash, VoteLabel, DateStr;
     local int Outcome, MapIdx;
     local bool bCurrent;
-    local SHMapVoteClientHook H;
-
-    if ( PC == None || RatingsStore == None || MapName == "" || (VoteVal != 1 && VoteVal != -1) )
-        return;
 
     PHash = GetPlayerHashSafe(PC);
     if ( PHash == "" )
@@ -201,13 +288,12 @@ function RateMap(PlayerController PC, string MapName, int VoteVal)
         DateStr = FormatDate();
     Outcome = RatingsStore.RecordPlayerVote(MapName, PHash, VoteVal, DateStr);
 
-    H = FindHookFor(PC);
     if ( H != None )
     {
         if ( bCurrent )
             H.MyCurrentMapVote = VoteVal;
         MapIdx = VoteIndexOfMap(MapName);
-        if ( MapIdx >= 0 && H.bRatingsSending )
+        if ( MapIdx >= 0 )
             H.ClientUpdateMyVote(MapIdx, VoteVal);
     }
     if ( Outcome != 0 )
@@ -331,7 +417,9 @@ function ServerTraveling(string URL, bool bItems)
 {
     if ( RatingsStore != None )
     {
+        ApplyQueuedRatings();
         RatingsStore.SaveConfig();
+        RatingsStore.bDirty = False;
         ExportCSV();
     }
     Super.ServerTraveling(URL, bItems);

@@ -25,7 +25,9 @@ var int RatingSendPos;          // server: next SHMapRatingsStore entry to send
 var array<int> MyVotes;         // client
 var int MyVoteSendPos;          // server: next SHMapRatingsStore.PlayerVotes entry to check
 var string MyHash;              // server: this player's hash, as the store keys votes
-var float LastRateTime;         // server: ServerRateMap is limited to a few calls a second
+var float LastRateTime;         // server: when MutSHMapVote.RateMap last recorded a rating for this player
+var array<string> QueuedMaps;   // server: ratings that came too fast, recorded by MutSHMapVote's Timer
+var array<int> QueuedVotes;     // server: the vote for each QueuedMaps entry
 
 replication
 {
@@ -148,11 +150,7 @@ function ServerRateMap(int MapIdx, int VoteVal)
     local MutSHMapVote Mut;
     local PlayerController PC;
 
-    // Each rating that changes something rewrites SHMapRatings.ini
-    if ( Level.TimeSeconds - LastRateTime < 0.25 && LastRateTime > 0 )
-        return;
-    LastRateTime = Level.TimeSeconds;
-
+    // MutSHMapVote.RateMap limits how fast ratings are recorded
     PC = PlayerOwner;
     if ( PC == None )
         PC = PlayerController(Owner);

@@ -20,6 +20,7 @@ struct PlayerMapVote
 
 var config array<MapRating> Ratings;
 var config array<PlayerMapVote> PlayerVotes;
+var bool bDirty; // a rating changed since the last SaveConfig; MutSHMapVote saves it from its Timer
 
 function int FindMapIndex(string MapName)
 {
@@ -121,7 +122,7 @@ function int RecordPlayerVote(string MapName, string PlayerHash, int NewVote, st
             Ratings[mIdx].Down++;
 
         PlayerVotes[pIdx].Vote = NewVote;
-        SaveConfig();
+        bDirty = True;
         return 2;
     }
 
@@ -137,6 +138,6 @@ function int RecordPlayerVote(string MapName, string PlayerHash, int NewVote, st
         Ratings[mIdx].Down++;
 
     Ratings[mIdx].UniqueRaters++;
-    SaveConfig();
+    bDirty = True;
     return 1;
 }
