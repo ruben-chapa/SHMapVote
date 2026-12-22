@@ -21,7 +21,7 @@ var string CachedCurrentMap;
 var bool bUseAutoFocus;
 var bool bPendingAutoFocus;
 var bool bAspectAdjusted;
-var bool bListView;        // Text list and vote tally strip instead of picture cards
+var bool bListView;        // Text list instead of picture cards
 var bool bListLoaded;
 var int ListGameConfigIdx;
 
@@ -41,13 +41,14 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     if ( i_MapCountListBackground != None )
         i_MapCountListBackground.bVisible = False;
 
-    // Vote tally strip at top (List view only, see ApplyViewLayout)
+    // Hide xVoting's vote tally strip: its GameType / MapName / Votes columns
+    // match neither view, and the vote summary line (UpdateVoteSummary) shows the
+    // votes in both. xVoting still fills it, so it stays loaded.
     if ( lb_VoteCountListBox != None )
     {
-        lb_VoteCountListBox.WinLeft = 0.020000;
-        lb_VoteCountListBox.WinTop = 0.046000;
-        lb_VoteCountListBox.WinWidth = 0.960000;
-        lb_VoteCountListBox.WinHeight = 0.088000;
+        lb_VoteCountListBox.SetVisibility(False);
+        lb_VoteCountListBox.bAcceptsInput = False;
+        lb_VoteCountListBox.SetPosition(0.0, 0.0, 0.001, 0.001, False);
     }
 
     // Toolbar gametype dropdown
@@ -381,30 +382,18 @@ function bool ViewButtonClicked(GUIComponent Sender)
     return True;
 }
 
-// Cards view hides xVoting's vote tally strip, since every card shows its own
-// vote count, and shows a one-line summary of the leading votes in all game
-// types instead (UpdateVoteSummary). The rest of the window moves up. List view
-// brings back the stock text list and the strip, which is the only place that
-// view shows votes.
+// Both views show the one-line vote summary at the top (UpdateVoteSummary) in
+// place of xVoting's vote tally strip, which InitComponent hides. Cards view
+// shows the card grid; List view brings back the stock text list.
 function ApplyViewLayout()
 {
     local float BarTop, ToolTop, ListTop, ListHeight;
 
-    if ( bListView )
-        BarTop = 0.140000;
-    else
-        BarTop = 0.078000; // below the vote summary line
+    BarTop = 0.078000; // below the vote summary line
     ToolTop = BarTop + 0.071000;
     ListTop = BarTop + 0.112000;
     ListHeight = 0.780000 - ListTop;
 
-    if ( lb_VoteCountListBox != None )
-    {
-        lb_VoteCountListBox.SetVisibility(bListView);
-        lb_VoteCountListBox.bAcceptsInput = bListView;
-    }
-
-    l_VoteSummary.SetVisibility(!bListView);
     rb_RateBar.WinTop = BarTop;
     if ( co_GameType != None )
         co_GameType.WinTop = ToolTop;
@@ -756,9 +745,9 @@ function ApplyFilterAndSort()
     UpdateSelectedInfo(GetSelectedMap());
 }
 
-// One line with the maps that have the most votes, across all game types. Cards view
-// shows it instead of the vote strip, because the cards count only the game type
-// picked in the filter.
+// One line with the maps that have the most votes, across all game types, shown in
+// both views in place of xVoting's vote strip. The cards and the text list show only
+// the game type picked in the filter.
 function UpdateVoteSummary()
 {
     local array<int> Order;
