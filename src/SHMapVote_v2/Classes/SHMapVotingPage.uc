@@ -11,6 +11,7 @@ var automated SHMapCardGrid     g_MapGrid;
 var automated GUIVertScrollBar  sb_Grid;
 var automated GUILabel          l_SelectedInfo;
 var automated GUIButton         b_View;
+var automated GUILabel          l_VoteSummary;
 
 var int CurrentGameConfigIdx;
 var int SortMode; // 0=A-Z, 1=Most Played, 2=Least Played, 3=Seq, 4=Votes
@@ -381,8 +382,10 @@ function bool ViewButtonClicked(GUIComponent Sender)
 }
 
 // Cards view hides xVoting's vote tally strip, since every card shows its own
-// vote count, and moves the rest of the window up. List view brings back the
-// stock text list and the strip, which is the only place that view shows votes.
+// vote count, and shows a one-line summary of the leading votes in all game
+// types instead (UpdateVoteSummary). The rest of the window moves up. List view
+// brings back the stock text list and the strip, which is the only place that
+// view shows votes.
 function ApplyViewLayout()
 {
     local float BarTop, ToolTop, ListTop, ListHeight;
@@ -390,7 +393,7 @@ function ApplyViewLayout()
     if ( bListView )
         BarTop = 0.140000;
     else
-        BarTop = 0.046000;
+        BarTop = 0.078000; // below the vote summary line
     ToolTop = BarTop + 0.071000;
     ListTop = BarTop + 0.112000;
     ListHeight = 0.780000 - ListTop;
@@ -401,6 +404,7 @@ function ApplyViewLayout()
         lb_VoteCountListBox.bAcceptsInput = bListView;
     }
 
+    l_VoteSummary.SetVisibility(!bListView);
     rb_RateBar.WinTop = BarTop;
     if ( co_GameType != None )
         co_GameType.WinTop = ToolTop;
@@ -748,13 +752,74 @@ function ApplyFilterAndSort()
     SyncTextList();
 
     l_Count.Caption = string(g_MapGrid.VisibleMaps.Length) $ "/" $ string(TotalInGametype) $ " maps";
+    UpdateVoteSummary();
     UpdateSelectedInfo(GetSelectedMap());
+}
+
+// One line with the maps that have the most votes, across all game types. Cards view
+// shows it instead of the vote strip, because the cards count only the game type
+// picked in the filter.
+function UpdateVoteSummary()
+{
+    local array<int> Order;
+    local int i, j, Best, Tmp, MapIdx, GameIdx;
+    local string S;
+
+    if ( MVRI == None || l_VoteSummary == None )
+        return;
+
+    for ( i = 0; i < MVRI.MapVoteCount.Length; i++ )
+    {
+        MapIdx = MVRI.MapVoteCount[i].MapIndex;
+        GameIdx = MVRI.MapVoteCount[i].GameConfigIndex;
+        if ( MVRI.MapVoteCount[i].VoteCount > 0 && MapIdx >= 0 && MapIdx < MVRI.MapList.Length
+          && GameIdx >= 0 && GameIdx < MVRI.GameConfig.Length )
+            Order[Order.Length] = i;
+    }
+
+    if ( Order.Length == 0 )
+    {
+        l_VoteSummary.Caption = "Map votes: none yet";
+        return;
+    }
+
+    S = "Map votes:";
+    for ( i = 0; i < Order.Length && i < 3; i++ )
+    {
+        // Move the next highest count to position i
+        Best = i;
+        for ( j = i + 1; j < Order.Length; j++ )
+        {
+            if ( MVRI.MapVoteCount[Order[j]].VoteCount > MVRI.MapVoteCount[Order[Best]].VoteCount )
+                Best = j;
+        }
+        Tmp = Order[i];
+        Order[i] = Order[Best];
+        Order[Best] = Tmp;
+
+        if ( i > 0 )
+            S $= "   |";
+        S $= "   " $ ShortText(MVRI.MapList[MVRI.MapVoteCount[Order[i]].MapIndex].MapName, 28)
+           $ " (" $ ShortText(MVRI.GameConfig[MVRI.MapVoteCount[Order[i]].GameConfigIndex].GameName, 18) $ "): "
+           $ string(MVRI.MapVoteCount[Order[i]].VoteCount);
+    }
+    if ( Order.Length > 3 )
+        S $= "   |   +" $ string(Order.Length - 3) $ " more";
+    l_VoteSummary.Caption = S;
+}
+
+static function string ShortText(string S, int MaxLen)
+{
+    if ( Len(S) <= MaxLen )
+        return S;
+    return Left(S, MaxLen - 3) $ "...";
 }
 
 function UpdateMapVoteCount(int UpdatedIndex, bool bRemoved)
 {
     Super.UpdateMapVoteCount(UpdatedIndex, bRemoved);
     g_MapGrid.RefreshVoteCounts(CurrentGameConfigIdx);
+    UpdateVoteSummary();
     if ( SortMode == 4 && !bListView )
         ApplyFilterAndSort();
     else
@@ -926,6 +991,20 @@ defaultproperties
         bScaleToParent=True
     End Object
     l_SelectedInfo=GUILabel'SHMapVote_v2.SHMapVotingPage.SelectedInfoLabel'
+
+    Begin Object Class=GUILabel Name=VoteSummaryLabel
+        Caption="Map votes: none yet"
+        TextColor=(R=165,G=180,B=205,A=255)
+        TextAlign=TXTA_Left
+        FontScale=FNS_Small
+        WinLeft=0.020000
+        WinTop=0.046000
+        WinWidth=0.960000
+        WinHeight=0.028000
+        bBoundToParent=True
+        bScaleToParent=True
+    End Object
+    l_VoteSummary=GUILabel'SHMapVote_v2.SHMapVotingPage.VoteSummaryLabel'
 
     WinTop=0.030000
     WinLeft=0.060000
