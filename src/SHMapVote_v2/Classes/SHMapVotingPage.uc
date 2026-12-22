@@ -10,6 +10,7 @@ var automated GUILabel          l_Count;
 var automated SHMapCardGrid     g_MapGrid;
 var automated GUIVertScrollBar  sb_Grid;
 var automated GUILabel          l_SelectedInfo;
+var automated GUIButton         b_View;
 
 var int CurrentGameConfigIdx;
 var int SortMode; // 0=A-Z, 1=Most Played, 2=Least Played, 3=Seq, 4=Votes
@@ -19,6 +20,9 @@ var string CachedCurrentMap;
 var bool bUseAutoFocus;
 var bool bPendingAutoFocus;
 var bool bAspectAdjusted;
+var bool bListView;        // Text list and vote tally strip instead of picture cards
+var bool bListLoaded;
+var int ListGameConfigIdx;
 
 function InitComponent(GUIController MyController, GUIComponent MyOwner)
 {
@@ -36,7 +40,7 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     if ( i_MapCountListBackground != None )
         i_MapCountListBackground.bVisible = False;
 
-    // Compact Active Votes strip at top
+    // Vote tally strip at top (List view only, see ApplyViewLayout)
     if ( lb_VoteCountListBox != None )
     {
         lb_VoteCountListBox.WinLeft = 0.020000;
@@ -83,6 +87,10 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     b_ClearSearch.OnClick = ClearSearchClicked;
     b_Sort.OnClick = SortButtonClicked;
     b_Cols.OnClick = ColsButtonClicked;
+    b_View.OnClick = ViewButtonClicked;
+
+    bListView = class'SHMapVoteClientPrefs'.default.bListView;
+    ApplyViewLayout();
 
     UpdateSortCaption();
     UpdateColsCaption();
@@ -187,6 +195,7 @@ function InternalOnOpen()
 
     MapVoteCountMultiColumnList(lb_VoteCountListBox.List).LoadList(MVRI);
     lb_VoteCountListBox.List.OnDblClick = MapListDblClick;
+    bListLoaded = False;
     lb_VoteCountListBox.List.bDropTarget = True;
 
     co_GameType.OnChange = GameTypeChanged;
@@ -305,6 +314,14 @@ function HandleSearchEnter()
 {
     local int MapIndex;
 
+    if ( bListView )
+    {
+        if ( GetListSelectedMap() < 0 && lb_MapListBox.List != None && lb_MapListBox.List.ItemCount > 0 )
+            lb_MapListBox.List.SetIndex(0);
+        SendVote(None);
+        return;
+    }
+
     MapIndex = g_MapGrid.GetSelectedMapIndex();
     if ( MapIndex < 0 && g_MapGrid.VisibleMaps.Length > 0 )
     {
@@ -316,7 +333,8 @@ function HandleSearchEnter()
 
 function HandleSearchWheel(int Delta)
 {
-    g_MapGrid.ScrollRows(Delta);
+    if ( !bListView )
+        g_MapGrid.ScrollRows(Delta);
 }
 
 function bool ClearSearchClicked(GUIComponent Sender)
@@ -343,6 +361,145 @@ function bool ColsButtonClicked(GUIComponent Sender)
         g_MapGrid.SetColumns(3);
     UpdateColsCaption();
     return True;
+}
+
+function bool ViewButtonClicked(GUIComponent Sender)
+{
+    bListView = !bListView;
+    class'SHMapVoteClientPrefs'.default.bListView = bListView;
+    class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
+    ApplyViewLayout();
+    ApplyFilterAndSort();
+    return True;
+}
+
+// Cards view hides xVoting's vote tally strip, since every card shows its own
+// vote count, and moves the rest of the window up. List view brings back the
+// stock text list and the strip, which is the only place that view shows votes.
+function ApplyViewLayout()
+{
+    local float BarTop, ToolTop, ListTop, ListHeight;
+
+    if ( bListView )
+        BarTop = 0.140000;
+    else
+        BarTop = 0.046000;
+    ToolTop = BarTop + 0.071000;
+    ListTop = BarTop + 0.112000;
+    ListHeight = 0.780000 - ListTop;
+
+    if ( lb_VoteCountListBox != None )
+    {
+        lb_VoteCountListBox.SetVisibility(bListView);
+        lb_VoteCountListBox.bAcceptsInput = bListView;
+    }
+
+    rb_RateBar.WinTop = BarTop;
+    if ( co_GameType != None )
+        co_GameType.WinTop = ToolTop;
+    l_SearchLabel.WinTop = ToolTop;
+    eb_Search.WinTop = ToolTop;
+    b_ClearSearch.WinTop = ToolTop;
+    b_View.WinTop = ToolTop;
+    b_Sort.WinTop = ToolTop;
+    b_Cols.WinTop = ToolTop;
+    l_Count.WinTop = ToolTop;
+
+    // The text list sorts by clicking its column headers and has no columns setting.
+    b_Sort.SetVisibility(!bListView);
+    b_Cols.SetVisibility(!bListView);
+
+    g_MapGrid.WinTop = ListTop;
+    g_MapGrid.WinHeight = ListHeight;
+    g_MapGrid.SetVisibility(!bListView);
+    g_MapGrid.bAcceptsInput = !bListView;
+    sb_Grid.WinTop = ListTop;
+    sb_Grid.WinHeight = ListHeight;
+    sb_Grid.SetVisibility(!bListView);
+
+    if ( lb_MapListBox != None )
+    {
+        lb_MapListBox.WinLeft = 0.020000;
+        lb_MapListBox.WinTop = ListTop;
+        lb_MapListBox.WinWidth = 0.960000;
+        lb_MapListBox.WinHeight = ListHeight;
+        lb_MapListBox.bBoundToParent = True;
+        lb_MapListBox.bScaleToParent = True;
+        lb_MapListBox.SetVisibility(bListView);
+        lb_MapListBox.bAcceptsInput = bListView;
+    }
+
+    if ( bListView )
+    {
+        b_View.Caption = "Cards";
+        b_View.SetHint("Show map pictures");
+    }
+    else
+    {
+        b_View.Caption = "List";
+        b_View.SetHint("Show a text list of maps");
+    }
+}
+
+// Fill the stock text list from the maps the cards would show, so the search
+// box and the game type filter work the same way in List view.
+function SyncTextList()
+{
+    local MapVoteMultiColumnList L;
+    local int i;
+
+    if ( !bListView || MVRI == None || lb_MapListBox == None
+        || CurrentGameConfigIdx < 0 || CurrentGameConfigIdx >= MVRI.GameConfig.Length )
+        return;
+
+    if ( !bListLoaded )
+    {
+        lb_MapListBox.LoadList(MVRI);
+        bListLoaded = True;
+        ListGameConfigIdx = -1;
+    }
+    if ( ListGameConfigIdx != CurrentGameConfigIdx )
+    {
+        lb_MapListBox.ChangeGameType(CurrentGameConfigIdx);
+        ListGameConfigIdx = CurrentGameConfigIdx;
+    }
+
+    L = MapVoteMultiColumnList(lb_MapListBox.List);
+    if ( L == None )
+        return;
+    L.OnDblClick = MapListDblClick;
+    L.OnChange = HandleListChange;
+
+    L.Clear();
+    for ( i = 0; i < g_MapGrid.VisibleMaps.Length; i++ )
+    {
+        L.MapVoteData[L.MapVoteData.Length] = g_MapGrid.VisibleMaps[i];
+        L.AddedItem();
+    }
+}
+
+function HandleListChange(GUIComponent Sender)
+{
+    UpdateSelectedInfo(GetListSelectedMap());
+}
+
+function int GetListSelectedMap()
+{
+    local MapVoteMultiColumnList L;
+
+    if ( lb_MapListBox == None )
+        return -1;
+    L = MapVoteMultiColumnList(lb_MapListBox.List);
+    if ( L == None || L.Index < 0 || L.Index >= L.ItemCount )
+        return -1;
+    return L.GetSelectedMapIndex();
+}
+
+function int GetSelectedMap()
+{
+    if ( bListView )
+        return GetListSelectedMap();
+    return g_MapGrid.GetSelectedMapIndex();
 }
 
 function UpdateSortCaption()
@@ -383,7 +540,10 @@ function UpdateSelectedInfo(int MapIndex)
 
     if ( MVRI == None || MapIndex < 0 || MapIndex >= MVRI.MapList.Length )
     {
-        l_SelectedInfo.Caption = "Select a map card (double-click or Enter/Submit to vote)";
+        if ( bListView )
+            l_SelectedInfo.Caption = "Select a map (double-click or Enter/Submit to vote)";
+        else
+            l_SelectedInfo.Caption = "Select a map card (double-click or Enter/Submit to vote)";
         return;
     }
 
@@ -555,19 +715,20 @@ function ApplyFilterAndSort()
     g_MapGrid.TopRow = 0;
     g_MapGrid.SetSelectedMapIndex(PrevSelectedMap);
     g_MapGrid.SyncScrollBar();
+    SyncTextList();
 
     l_Count.Caption = string(g_MapGrid.VisibleMaps.Length) $ "/" $ string(TotalInGametype) $ " maps";
-    UpdateSelectedInfo(g_MapGrid.GetSelectedMapIndex());
+    UpdateSelectedInfo(GetSelectedMap());
 }
 
 function UpdateMapVoteCount(int UpdatedIndex, bool bRemoved)
 {
     Super.UpdateMapVoteCount(UpdatedIndex, bRemoved);
     g_MapGrid.RefreshVoteCounts(CurrentGameConfigIdx);
-    if ( SortMode == 4 )
+    if ( SortMode == 4 && !bListView )
         ApplyFilterAndSort();
     else
-        UpdateSelectedInfo(g_MapGrid.GetSelectedMapIndex());
+        UpdateSelectedInfo(GetSelectedMap());
 }
 
 function SendVote(GUIComponent Sender)
@@ -580,7 +741,7 @@ function SendVote(GUIComponent Sender)
         return;
     }
 
-    MapIndex = g_MapGrid.GetSelectedMapIndex();
+    MapIndex = GetSelectedMap();
     if ( MapIndex > -1 )
     {
         GameConfigIndex = CurrentGameConfigIdx;
@@ -627,7 +788,7 @@ defaultproperties
         Hint="Type part of a map name to filter"
         WinLeft=0.390000
         WinTop=0.211000
-        WinWidth=0.230000
+        WinWidth=0.165000
         WinHeight=0.034000
         TabOrder=1
         bBoundToParent=True
@@ -638,7 +799,7 @@ defaultproperties
     Begin Object Class=GUIButton Name=ClearSearchBtn
         Caption="X"
         Hint="Clear search filter"
-        WinLeft=0.623000
+        WinLeft=0.558000
         WinTop=0.211000
         WinWidth=0.028000
         WinHeight=0.034000
@@ -647,6 +808,19 @@ defaultproperties
         bScaleToParent=True
     End Object
     b_ClearSearch=GUIButton'SHMapVote_v2.SHMapVotingPage.ClearSearchBtn'
+
+    Begin Object Class=GUIButton Name=ViewBtn
+        Caption="List"
+        Hint="Show a text list of maps"
+        WinLeft=0.589000
+        WinTop=0.211000
+        WinWidth=0.062000
+        WinHeight=0.034000
+        TabOrder=7
+        bBoundToParent=True
+        bScaleToParent=True
+    End Object
+    b_View=GUIButton'SHMapVote_v2.SHMapVotingPage.ViewBtn'
 
     Begin Object Class=GUIButton Name=SortBtn
         Caption="Sort: A-Z"
