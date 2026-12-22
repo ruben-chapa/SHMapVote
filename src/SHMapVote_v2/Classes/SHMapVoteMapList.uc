@@ -9,7 +9,35 @@ var int GameConfigIndex; // the game type this list shows; votes count per game 
 function LoadList(VotingReplicationInfo LoadVRI, int GameTypeIndex)
 {
     GameConfigIndex = GameTypeIndex;
+    ApplySavedSort();
     Super.LoadList(LoadVRI, GameTypeIndex);
+
+    // Sort the loaded maps the way a heading click does
+    if ( SortData.Length > 0 )
+    {
+        ChangeSortOrder();
+        SortList();
+    }
+}
+
+// Sort as the player last chose (SHMapVoteClientPrefs, saved by
+// OnSortChanged), or by Map Name if this list has no such column.
+function ApplySavedSort()
+{
+    local int Column;
+
+    Column = class'SHMapVoteClientPrefs'.default.ListSortColumn;
+    if ( Column >= 0 && Column < ColumnHeadings.Length )
+    {
+        SortColumn = Column;
+        SortDescending = class'SHMapVoteClientPrefs'.default.bListSortDescending;
+    }
+    else
+    {
+        SortColumn = 0;
+        SortDescending = False;
+    }
+    PrevSortColumn = SortColumn;
 }
 
 // A map's votes in this list's game type, as xVoting counts them.
@@ -116,6 +144,11 @@ event OnSortChanged()
     if ( SortColumn != PrevSortColumn )
         SortDescending = False;
     Super.OnSortChanged();
+
+    // Keep the player's choice for the next time the window opens
+    class'SHMapVoteClientPrefs'.default.ListSortColumn = SortColumn;
+    class'SHMapVoteClientPrefs'.default.bListSortDescending = SortDescending;
+    class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
 }
 
 defaultproperties

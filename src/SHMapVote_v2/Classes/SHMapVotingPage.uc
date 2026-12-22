@@ -94,6 +94,10 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     bListView = class'SHMapVoteClientPrefs'.default.bListView;
     ApplyViewLayout();
 
+    // The player's last Cards sort (List view's sort is kept by the list)
+    SortMode = class'SHMapVoteClientPrefs'.default.CardSortMode;
+    if ( SortMode < 0 || SortMode > 4 )
+        SortMode = 0;
     UpdateSortCaption();
     UpdateColsCaption();
     UpdateRateUI();
@@ -350,6 +354,8 @@ function bool ClearSearchClicked(GUIComponent Sender)
 function bool SortButtonClicked(GUIComponent Sender)
 {
     SortMode = (SortMode + 1) % 5;
+    class'SHMapVoteClientPrefs'.default.CardSortMode = SortMode;
+    class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
     UpdateSortCaption();
     ApplyFilterAndSort();
     return True;
@@ -464,6 +470,9 @@ function SyncTextList()
     {
         lb_MapListBox.ChangeGameType(CurrentGameConfigIdx);
         ListGameConfigIdx = CurrentGameConfigIdx;
+        // Each game type has its own list: sort this one as the player last chose
+        if ( SHMapVoteMapList(lb_MapListBox.List) != None )
+            SHMapVoteMapList(lb_MapListBox.List).ApplySavedSort();
     }
 
     L = MapVoteMultiColumnList(lb_MapListBox.List);
