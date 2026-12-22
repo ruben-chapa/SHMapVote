@@ -1,0 +1,135 @@
+// The text list in List view: xVoting's map list with a Votes column, so
+// List view shows every map's votes as the cards do (the vote tally strip is
+// hidden). Click a column heading to sort by it. A subclass can add columns
+// by adding headings and extending CellText and SortText.
+class SHMapVoteMapList extends MapVoteMultiColumnList;
+
+var int GameConfigIndex; // the game type this list shows; votes count per game type
+
+function LoadList(VotingReplicationInfo LoadVRI, int GameTypeIndex)
+{
+    GameConfigIndex = GameTypeIndex;
+    Super.LoadList(LoadVRI, GameTypeIndex);
+}
+
+// A map's votes in this list's game type, as xVoting counts them.
+function int MapVotes(int MapIndex)
+{
+    local int i;
+
+    if ( VRI == None )
+        return 0;
+    for ( i = 0; i < VRI.MapVoteCount.Length; i++ )
+    {
+        if ( VRI.MapVoteCount[i].MapIndex == MapIndex && VRI.MapVoteCount[i].GameConfigIndex == GameConfigIndex )
+            return VRI.MapVoteCount[i].VoteCount;
+    }
+    return 0;
+}
+
+// The text of one cell. Columns: 0 Map Name, 1 Played, 2 Seq, 3 Votes.
+function string CellText(int MapIndex, int Column)
+{
+    switch ( Column )
+    {
+        case 0: return VRI.MapList[MapIndex].MapName;
+        case 1: return string(VRI.MapList[MapIndex].PlayCount);
+        case 2: return string(VRI.MapList[MapIndex].Sequence);
+        case 3: return string(MapVotes(MapIndex));
+    }
+    return "";
+}
+
+// The sort key of one cell. Votes are stored as 999999 minus the count, so
+// ascending order lists the most votes first.
+function string SortText(int MapIndex, int Column)
+{
+    switch ( Column )
+    {
+        case 0: return Caps(VRI.MapList[MapIndex].MapName);
+        case 1: return Right("000000" $ VRI.MapList[MapIndex].PlayCount, 6);
+        case 2: return Right("000000" $ VRI.MapList[MapIndex].Sequence, 6);
+        case 3: return Right("000000" $ (999999 - MapVotes(MapIndex)), 6);
+    }
+    return "";
+}
+
+// xVoting's DrawItem, drawing every column through CellText.
+function DrawItem(Canvas Canvas, int i, float X, float Y, float W, float H, bool bSelected, bool bPending)
+{
+    local float CellLeft, CellWidth;
+    local eMenuState MState;
+    local GUIStyles DrawStyle;
+    local int MapIndex, Column;
+
+    if ( VRI == None )
+        return;
+
+    // Draw the drag-n-drop outline
+    if ( bPending && OutlineStyle != None && (bDropSource || bDropTarget) )
+    {
+        if ( OutlineStyle.Images[MenuState] != None )
+        {
+            OutlineStyle.Draw(Canvas, MenuState, ClientBounds[0], Y, ClientBounds[2] - ClientBounds[0], ItemHeight);
+            if ( DropState == DRP_Source && i != DropIndex )
+                OutlineStyle.Draw(Canvas, MenuState, Controller.MouseX - MouseOffset[0], Controller.MouseY - MouseOffset[1] + Y - ClientBounds[1], MouseOffset[2] + MouseOffset[0], ItemHeight);
+        }
+    }
+
+    // Draw the selection border
+    if ( bSelected )
+    {
+        SelectedStyle.Draw(Canvas, MenuState, X, Y - 2, W, H + 2);
+        DrawStyle = SelectedStyle;
+    }
+    else
+        DrawStyle = Style;
+
+    MapIndex = MapVoteData[SortData[i].SortItem];
+    if ( !VRI.MapList[MapIndex].bEnabled )
+        MState = MSAT_Disabled;
+    else
+        MState = MenuState;
+
+    for ( Column = 0; Column < ColumnHeadings.Length; Column++ )
+    {
+        GetCellLeftWidth(Column, CellLeft, CellWidth);
+        DrawStyle.DrawText(Canvas, MState, CellLeft, Y, CellWidth, H, TXTA_Left, CellText(MapIndex, Column), FontScale);
+    }
+}
+
+function string GetSortString(int i)
+{
+    // Equal values in the sort column go by map name. Most maps have no
+    // votes, and the sort may not keep equal rows in their old order.
+    // The Map Name column uses the name once: name $ name would sort
+    // CTF-FaceClassic before CTF-Face.
+    if ( SortColumn == 0 )
+        return SortText(MapVoteData[i], 0);
+    return SortText(MapVoteData[i], SortColumn) $ SortText(MapVoteData[i], 0);
+}
+
+event OnSortChanged()
+{
+    // A newly picked column always starts ascending (for Votes that is the
+    // most votes first, see SortText); clicking it again reverses it.
+    if ( SortColumn != PrevSortColumn )
+        SortDescending = False;
+    Super.OnSortChanged();
+}
+
+defaultproperties
+{
+    ColumnHeadings(0)="Map Name"
+    ColumnHeadings(1)="Played"
+    ColumnHeadings(2)="Seq"
+    ColumnHeadings(3)="Votes"
+    InitColumnPerc(0)=0.520000
+    InitColumnPerc(1)=0.160000
+    InitColumnPerc(2)=0.160000
+    InitColumnPerc(3)=0.160000
+    ColumnHeadingHints(0)="Map Name"
+    ColumnHeadingHints(1)="Number of times the map has been played."
+    ColumnHeadingHints(2)="Sequence, The number of games that have been played since this map was last played."
+    ColumnHeadingHints(3)="Votes for this map as the next map, in this game type."
+}

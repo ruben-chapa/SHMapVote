@@ -812,7 +812,30 @@ function UpdateMapVoteCount(int UpdatedIndex, bool bRemoved)
     if ( SortMode == 4 && !bListView )
         ApplyFilterAndSort();
     else
+    {
+        if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None
+            && lb_MapListBox.List.SortColumn == 3 )
+            ResortTextList(); // sorted by Votes
         UpdateSelectedInfo(GetSelectedMap());
+    }
+}
+
+// The text list sorts only when it is refilled. Refill it (SyncTextList keeps
+// the selected map) and keep the scroll position, so the list doesn't jump
+// while someone browses it.
+function ResortTextList()
+{
+    local MapVoteMultiColumnList L;
+    local int KeepTop;
+
+    if ( lb_MapListBox == None )
+        return;
+    L = MapVoteMultiColumnList(lb_MapListBox.List);
+    if ( L == None )
+        return;
+    KeepTop = L.Top;
+    SyncTextList();
+    L.SetTopItem(KeepTop);
 }
 
 function SendVote(GUIComponent Sender)
@@ -994,6 +1017,27 @@ defaultproperties
         bScaleToParent=True
     End Object
     l_VoteSummary=GUILabel'SHMapVote_v2.SHMapVotingPage.VoteSummaryLabel'
+
+    // xVoting's map list box with a Votes column (List view; ApplyViewLayout
+    // places it)
+    Begin Object Class=SHMapVoteMapListBox Name=SHMapListBox
+        HeaderColumnPerc(0)=0.520000
+        HeaderColumnPerc(1)=0.160000
+        HeaderColumnPerc(2)=0.160000
+        HeaderColumnPerc(3)=0.160000
+        DefaultListClass="SHMapVote_v2.SHMapVoteMapList"
+        bVisibleWhenEmpty=True
+        OnCreateComponent=SHMapListBox.InternalOnCreateComponent
+        StyleName="ServerBrowserGrid"
+        WinTop=0.371020
+        WinLeft=0.020000
+        WinWidth=0.960000
+        WinHeight=0.293104
+        bBoundToParent=True
+        bScaleToParent=True
+        OnRightClick=SHMapListBox.InternalOnRightClick
+    End Object
+    lb_MapListBox=SHMapVoteMapListBox'SHMapVote_v2.SHMapVotingPage.SHMapListBox'
 
     WinTop=0.030000
     WinLeft=0.060000
