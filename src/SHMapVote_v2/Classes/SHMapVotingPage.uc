@@ -26,6 +26,9 @@ var bool bListLoaded;
 var int ListGameConfigIdx;
 var SHMapVoteClientHook RatingsHook; // like/dislike totals; set before sorting
 var int SeenRatingsSerial;
+var int RateMapIdx;          // map the rate bar rates (see UpdateRateUI); -1 = current map
+var string RatePreviewMap;   // map whose preview the rate bar shows
+var bool bRatePreviewSet;    // RatePreviewMap's preview was looked up
 
 function InitComponent(GUIController MyController, GUIComponent MyOwner)
 {
@@ -212,6 +215,7 @@ function InternalOnOpen()
 
     Packs = LoadPreviewPacks();
     g_MapGrid.SetPreviewSource(MVRI, Packs);
+    bRatePreviewSet = False; // new previews: look the rate bar's up again
     UpdateColsCaption();
     UpdateRateUI();
 
@@ -278,6 +282,7 @@ function RatingsChanged()
         && lb_MapListBox.List.SortColumn >= 4 )
         ResortTextList(); // sorted by Likes or Dislikes
     UpdateSelectedInfo(GetSelectedMap());
+    UpdateRateUI(); // this player's own rating of the selected map may have changed
 }
 
 // Players see like/dislike totals only if the server admin turned on
@@ -304,35 +309,87 @@ function int MapDislikes(int MapIndex)
     return 0;
 }
 
+// The map the rate bar rates: the map selected in the window, or -1 for the
+// current map (nothing selected, or the current map is the one selected).
+function int GetRateMapIndex(SHMapVoteClientHook Hook)
+{
+    local int MapIdx;
+    local string CurMap;
+
+    if ( Hook == None || MVRI == None )
+        return -1;
+
+    MapIdx = GetSelectedMap();
+    if ( MapIdx < 0 || MapIdx >= MVRI.MapList.Length )
+        return -1;
+
+    CurMap = Hook.CurrentMapName;
+    if ( CurMap == "" && PlayerOwner() != None )
+        CurMap = PlayerOwner().GetURLMap(False);
+    if ( MVRI.MapList[MapIdx].MapName ~= CurMap )
+        return -1;
+    return MapIdx;
+}
+
+// Point the rate bar at the selected map, or at the current map when none is
+// selected, with this player's own rating of it. Call it when the selection
+// or this player's ratings change.
 function UpdateRateUI()
 {
     local string LabelMap;
     local Texture PrevTex;
-    local int PU, PV, PUL, PVL;
+    local int PU, PV, PUL, PVL, VoteVal;
+    local SHMapVoteClientHook Hook;
 
-    LabelMap = CachedCurrentMap;
-    if ( LabelMap == "" && PlayerOwner() != None )
-        LabelMap = PlayerOwner().GetURLMap(False);
+    Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
+    RateMapIdx = GetRateMapIndex(Hook);
+    if ( RateMapIdx >= 0 )
+    {
+        LabelMap = MVRI.MapList[RateMapIdx].MapName;
+        VoteVal = Hook.GetMyMapVote(RateMapIdx);
+    }
+    else
+    {
+        LabelMap = CachedCurrentMap;
+        if ( LabelMap == "" && PlayerOwner() != None )
+            LabelMap = PlayerOwner().GetURLMap(False);
+        VoteVal = LocalRatingVote;
+    }
 
-    rb_RateBar.SetMapInfo(LabelMap, LocalRatingVote);
+    rb_RateBar.SetMapInfo(LabelMap, VoteVal, RateMapIdx >= 0);
+
+    // The preview lookup walks the whole map list: redo it only for another map
+    if ( bRatePreviewSet && LabelMap == RatePreviewMap )
+        return;
+    RatePreviewMap = LabelMap;
+    bRatePreviewSet = True;
     if ( LabelMap != "" && g_MapGrid != None && g_MapGrid.GetPreviewForMapName(LabelMap, PrevTex, PU, PV, PUL, PVL) )
         rb_RateBar.SetMapPreview(PrevTex, PU, PV, PUL, PVL);
     else
         rb_RateBar.SetMapPreview(None, 0, 0, 0, 0);
 }
 
+// LIKE or DISLIKE clicked: rate the map the bar shows (UpdateRateUI picked it).
 function SubmitRate(int VoteVal)
 {
     local SHMapVoteClientHook Hook;
 
     Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
-    if ( Hook != None )
+    if ( Hook == None )
+        return;
+
+    if ( RateMapIdx >= 0 && MVRI != None && RateMapIdx < MVRI.MapList.Length )
+    {
+        Hook.ServerRateMap(RateMapIdx, VoteVal);
+        Hook.SetMyMapVote(RateMapIdx, VoteVal); // light the button now; the server confirms
+    }
+    else
     {
         Hook.ServerRateCurrentMap(VoteVal);
         LocalRatingVote = VoteVal;
         Hook.MyCurrentMapVote = VoteVal;
-        UpdateRateUI();
     }
+    UpdateRateUI();
 }
 
 function bool AlignBK(Canvas C)
@@ -569,6 +626,7 @@ function HandleListChange(GUIComponent Sender)
 {
     g_MapGrid.SetSelectedMapIndex(GetListSelectedMap());
     UpdateSelectedInfo(GetListSelectedMap());
+    UpdateRateUI();
 }
 
 function int GetListSelectedMap()
@@ -613,9 +671,12 @@ function HandleScrollBarChanged(int NewPos)
     g_MapGrid.SetTopRow(NewPos);
 }
 
+// A single click only selects (and so points the rate bar at the map); voting
+// takes a double-click or Enter (HandleCardDoubleClicked).
 function HandleGridSelectionChanged(int MapIndex)
 {
     UpdateSelectedInfo(MapIndex);
+    UpdateRateUI();
 }
 
 function HandleCardDoubleClicked(int MapIndex)
@@ -630,9 +691,9 @@ function UpdateSelectedInfo(int MapIndex)
     if ( MVRI == None || MapIndex < 0 || MapIndex >= MVRI.MapList.Length )
     {
         if ( bListView )
-            l_SelectedInfo.Caption = "Select a map (double-click or Enter/Submit to vote)";
+            l_SelectedInfo.Caption = "Click a map to select and rate it; double-click (or Enter/Submit) to vote for it";
         else
-            l_SelectedInfo.Caption = "Select a map card (double-click or Enter/Submit to vote)";
+            l_SelectedInfo.Caption = "Click a map card to select and rate it; double-click (or Enter/Submit) to vote for it";
         return;
     }
 
@@ -830,6 +891,7 @@ function ApplyFilterAndSort()
     l_Count.Caption = string(g_MapGrid.VisibleMaps.Length) $ "/" $ string(TotalInGametype) $ " maps";
     UpdateVoteSummary();
     UpdateSelectedInfo(GetSelectedMap());
+    UpdateRateUI(); // the selection may have changed (filtered out, or a view switch)
 }
 
 // One line with the maps that have the most votes, across all game types, shown in
@@ -1086,7 +1148,7 @@ defaultproperties
     sb_Grid=GUIVertScrollBar'SHMapVote_v2.SHMapVotingPage.GridScrollBar'
 
     Begin Object Class=GUILabel Name=SelectedInfoLabel
-        Caption="Select a map card (double-click or Enter/Submit to vote)"
+        Caption="Click a map card to select and rate it; double-click (or Enter/Submit) to vote for it"
         TextColor=(R=200,G=214,B=235,A=255)
         TextAlign=TXTA_Left
         FontScale=FNS_Small
@@ -1146,5 +1208,6 @@ defaultproperties
     MinPageHeight=0.550000
     MaxPageWidth=0.960000
     MaxPageHeight=0.960000
+    RateMapIdx=-1
     OnOpen=SHMapVotingPage.InternalOnOpen
 }
