@@ -383,6 +383,11 @@ function bool InternalOnDraw(Canvas C)
     local float BW, TW, TH;
     local ResolvedPreview Prev;
 
+    // Hidden in List view. In testing the grid still drew over the list after
+    // SetVisibility(False), so check here; True skips the default drawing too.
+    if ( !bVisible )
+        return True;
+
     OldClipX = C.ClipX;
     OldClipY = C.ClipY;
     OldStyle = C.Style;
@@ -596,6 +601,8 @@ function bool InternalOnClick(GUIComponent Sender)
     local int HitPos, MapIdx;
     local float Now;
 
+    if ( !bVisible )
+        return False;
     if ( Controller == None )
         return True;
 
@@ -624,6 +631,9 @@ function bool InternalOnClick(GUIComponent Sender)
 
 function bool InternalOnKeyEvent(out byte Key, out byte State, float delta)
 {
+    // Hidden in List view: leave the keys (Enter, arrows, wheel) to the list
+    if ( !bVisible )
+        return False;
     if ( State == 3 )
     {
         if ( Key == 0xEC ) // IK_MouseWheelUp
