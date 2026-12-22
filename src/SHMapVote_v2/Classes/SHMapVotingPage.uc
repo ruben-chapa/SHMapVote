@@ -365,10 +365,17 @@ function bool ColsButtonClicked(GUIComponent Sender)
 
 function bool ViewButtonClicked(GUIComponent Sender)
 {
+    local int MapIndex;
+
+    // Carry the map picked in the view being left over to the new one:
+    // ApplyFilterAndSort keeps the grid's selection and SyncTextList selects
+    // the same map in the list.
+    MapIndex = GetSelectedMap();
     bListView = !bListView;
     class'SHMapVoteClientPrefs'.default.bListView = bListView;
     class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
     ApplyViewLayout();
+    g_MapGrid.SetSelectedMapIndex(MapIndex);
     ApplyFilterAndSort();
     return True;
 }
@@ -442,11 +449,13 @@ function ApplyViewLayout()
 }
 
 // Fill the stock text list from the maps the cards would show, so the search
-// box and the game type filter work the same way in List view.
+// box and the game type filter work the same way in List view, then select
+// the grid's selected map again (the grid keeps it for both views, see
+// HandleListChange).
 function SyncTextList()
 {
     local MapVoteMultiColumnList L;
-    local int i;
+    local int i, Row, KeepMap;
 
     if ( !bListView || MVRI == None || lb_MapListBox == None
         || CurrentGameConfigIdx < 0 || CurrentGameConfigIdx >= MVRI.GameConfig.Length )
@@ -470,16 +479,37 @@ function SyncTextList()
     L.OnDblClick = MapListDblClick;
     L.OnChange = HandleListChange;
 
+    // Read it first: Clear() deselects, and HandleListChange copies that to the grid.
+    KeepMap = g_MapGrid.GetSelectedMapIndex();
     L.Clear();
     for ( i = 0; i < g_MapGrid.VisibleMaps.Length; i++ )
     {
         L.MapVoteData[L.MapVoteData.Length] = g_MapGrid.VisibleMaps[i];
         L.AddedItem();
     }
+
+    if ( KeepMap < 0 )
+        return;
+
+    // The list would sort itself before it is next drawn; sort it now so the
+    // rows are final, then find the row that shows KeepMap the same way
+    // GetSelectedMapIndex reads a row (SortData[Row].SortItem -> MapVoteData).
+    L.SortList();
+    for ( Row = 0; Row < L.SortData.Length; Row++ )
+    {
+        if ( L.MapVoteData[L.SortData[Row].SortItem] == KeepMap )
+        {
+            L.SetIndex(Row);
+            break;
+        }
+    }
 }
 
+// ApplyFilterAndSort keeps the selection through the grid in both views, so
+// copy the list's choice there too.
 function HandleListChange(GUIComponent Sender)
 {
+    g_MapGrid.SetSelectedMapIndex(GetListSelectedMap());
     UpdateSelectedInfo(GetListSelectedMap());
 }
 
