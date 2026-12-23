@@ -25,6 +25,7 @@ function PostBeginPlay()
     SaveConfig();
 
     CurrentMapName = ResolveCurrentMapName();
+    Log("SHMapVote: current map is" @ CurrentMapName, 'SHMapVote');
     RatingsStore = new class'SHMapRatingsStore';
 
     if ( Level.Game != None && Level.Game.BroadcastHandler != None )
@@ -46,14 +47,16 @@ function string ResolveCurrentMapName()
     local string S;
     local int DotIdx;
 
-    S = GetURLMap(False);
-    if ( S == "" )
-    {
-        S = string(Level);
-        DotIdx = InStr(S, ".");
-        if ( DotIdx > 0 )
-            S = Left(S, DotIdx);
-    }
+    // Use the loaded level's package name, as GameInfo.GetServerInfo() does.
+    // This runs from PostBeginPlay while the new map is still starting, and
+    // GetURLMap() can still return the previous map at that point.
+    S = string(Level);
+    DotIdx = InStr(S, ".");
+    if ( DotIdx > 0 )
+        S = Left(S, DotIdx);
+    else
+        S = GetURLMap(False);
+
     if ( Right(Caps(S), 4) == ".UT2" )
         S = Left(S, Len(S) - 4);
     return S;
