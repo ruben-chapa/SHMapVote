@@ -28,7 +28,8 @@ var int SelectedPos;
 var int HoveredPos;
 
 var float LastClickTime;
-var int LastClickPos;
+var int LastClickMap;     // Map of the last single click, -1 = none
+var float LastActivateTime; // When a double-click last voted
 
 var GUIVertScrollBar MyScrollBar;
 
@@ -44,6 +45,7 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     Super.InitComponent(MyController, MyOwner);
     OnDraw = InternalOnDraw;
     OnClick = InternalOnClick;
+    OnDblClick = InternalOnDblClick;
     OnKeyEvent = InternalOnKeyEvent;
 }
 
@@ -593,7 +595,7 @@ function bool InternalOnDraw(Canvas C)
 
 function bool InternalOnClick(GUIComponent Sender)
 {
-    local int HitPos, MapIdx;
+    local int HitPos;
     local float Now;
 
     if ( Controller == None )
@@ -604,22 +606,85 @@ function bool InternalOnClick(GUIComponent Sender)
         return True;
 
     Now = PlayerOwner().Level.TimeSeconds;
-    if ( HitPos == LastClickPos && (Now - LastClickTime) >= 0.0 && (Now - LastClickTime) <= 0.45 )
+    if ( JustActivated(Now) )
+        return True; // Release of a double-click that InternalOnDblClick already handled
+
+    // Compare maps, not grid positions: the cards can re-sort between the two
+    // clicks (for example on "Sort: Votes" when another player votes).
+    if ( VisibleMaps[HitPos] == LastClickMap && (Now - LastClickTime) >= 0.0 && (Now - LastClickTime) <= 0.45 )
     {
-        SelectedPos = HitPos;
-        MapIdx = VisibleMaps[SelectedPos];
-        LastClickPos = -1;
-        LastClickTime = 0.0;
-        OnSelectionChanged(MapIdx);
-        OnCardDoubleClicked(MapIdx);
+        ActivateCard(HitPos, Now);
         return True;
     }
 
-    SelectedPos = HitPos;
-    LastClickPos = HitPos;
-    LastClickTime = Now;
-    OnSelectionChanged(VisibleMaps[SelectedPos]);
+    SelectCard(HitPos, Now);
     return True;
+}
+
+// The GUI controller reports double-clicks through OnDblClick (stock lists and
+// ladder buttons vote or play from there), and it may not pass the second click
+// to OnClick (see GUIController.bIgnoreNextRelease). Vote from here as well.
+// InternalOnClick still catches double-clicks the controller doesn't count,
+// for example when the mouse moved between the two clicks.
+function bool InternalOnDblClick(GUIComponent Sender)
+{
+    local int HitPos;
+    local float Now;
+
+    if ( !bVisible )
+        return False;
+    if ( Controller == None )
+        return True;
+
+    HitPos = HitTest(Controller.MouseX, Controller.MouseY);
+    if ( HitPos < 0 || HitPos >= VisibleMaps.Length )
+        return True;
+
+    Now = PlayerOwner().Level.TimeSeconds;
+    if ( JustActivated(Now) )
+        return True; // InternalOnClick already voted for this double-click
+
+    // The controller only checks that the mouse didn't move. Vote only if the
+    // first click was on this same map; if the cards re-sorted in between,
+    // just select the card that is under the mouse now.
+    if ( VisibleMaps[HitPos] == LastClickMap )
+        ActivateCard(HitPos, Now);
+    else
+    {
+        SelectCard(HitPos, Now);
+        LastClickMap = -1;
+    }
+    return True;
+}
+
+// Select a card after a single click, and remember it for double-click detection.
+function SelectCard(int Pos, float Now)
+{
+    SelectedPos = Pos;
+    LastClickMap = VisibleMaps[Pos];
+    LastClickTime = Now;
+    OnSelectionChanged(VisibleMaps[Pos]);
+}
+
+// Select a card and vote for it.
+function ActivateCard(int Pos, float Now)
+{
+    local int MapIdx;
+
+    MapIdx = VisibleMaps[Pos];
+    SelectedPos = Pos;
+    LastClickMap = -1;
+    LastClickTime = 0.0;
+    LastActivateTime = Now;
+    OnSelectionChanged(MapIdx);
+    OnCardDoubleClicked(MapIdx);
+}
+
+// True just after a double-click voted, while the controller may still report
+// the same double-click through the other click handler.
+function bool JustActivated(float Now)
+{
+    return (Now - LastActivateTime) >= 0.0 && (Now - LastActivateTime) <= 0.25;
 }
 
 function bool InternalOnKeyEvent(out byte Key, out byte State, float delta)
@@ -701,7 +766,8 @@ defaultproperties
     VisibleRows=2
     SelectedPos=-1
     HoveredPos=-1
-    LastClickPos=-1
+    LastClickMap=-1
+    LastActivateTime=-10.000000
     bAcceptsInput=True
     bTabStop=True
     bBoundToParent=True

@@ -6,6 +6,8 @@ var int DefaultColumns;
 var bool bAutoFocusSearch;
 var string CurrentMapName;
 var int MyCurrentMapVote; // 0 = none, 1 = Up, -1 = Down
+var int MyMapVote;  // Map index of this player's vote as the server recorded it, -1 = none
+var int MyGameVote; // Game type index of that vote, -1 = none
 
 var bool bHooked;
 var string OrigMapVotingMenu;
@@ -14,7 +16,8 @@ var string OrigCustomMapVotingMenu;
 replication
 {
     reliable if ( Role == ROLE_Authority )
-        PlayerOwner, PackListCSV, DefaultColumns, bAutoFocusSearch, CurrentMapName, MyCurrentMapVote;
+        PlayerOwner, PackListCSV, DefaultColumns, bAutoFocusSearch, CurrentMapName, MyCurrentMapVote,
+        MyMapVote, MyGameVote;
 
     reliable if ( Role == ROLE_Authority )
         ClientOpenSHVote;
@@ -100,6 +103,25 @@ simulated function ApplyClientHook(GUIController GC)
 
     bHooked = True;
     Log("SHMapVote: hooked MapVotingMenu -> SHMapVote_v2.SHMapVotingPage", 'SHMapVote');
+}
+
+// Server only: copy this player's map vote from xVoting, so the vote window can
+// mark it after being reopened, and only once the server has accepted the vote.
+function Tick(float DeltaTime)
+{
+    local VotingReplicationInfo VRI;
+
+    if ( PlayerOwner == None )
+        return;
+
+    VRI = VotingReplicationInfo(PlayerOwner.VoteReplicationInfo);
+    if ( VRI == None )
+        return;
+
+    if ( MyMapVote != VRI.MapVote )
+        MyMapVote = VRI.MapVote;
+    if ( MyGameVote != VRI.GameVote )
+        MyGameVote = VRI.GameVote;
 }
 
 function ServerRateCurrentMap(int VoteVal)
@@ -194,6 +216,8 @@ defaultproperties
     DefaultColumns=3
     bAutoFocusSearch=True
     MyCurrentMapVote=0
+    MyMapVote=-1
+    MyGameVote=-1
     bOnlyRelevantToOwner=True
     bAlwaysRelevant=False
     RemoteRole=ROLE_SimulatedProxy
