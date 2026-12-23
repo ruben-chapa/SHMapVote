@@ -14,7 +14,7 @@ ASSUME_YES=0
 
 usage() {
   cat <<EOF
-SHMapVote v2 - Linux Server Installer
+SHMapVote v3 - Linux Server Installer
 Usage: $0 [--server-dir <path>] [--ini <UT2004.ini>] [--redirect-dir <path>] [--uninstall] [--dry-run] [--yes]
 EOF
 }
@@ -71,9 +71,9 @@ fi
 
 echo "=========================================="
 if [[ "$UNINSTALL" -eq 1 ]]; then
-  echo " SHMapVote v2 - Server Uninstall"
+  echo " SHMapVote v3 - Server Uninstall"
 else
-  echo " SHMapVote v2 - Server Installer"
+  echo " SHMapVote v3 - Server Installer"
 fi
 echo "=========================================="
 echo "Target Server : $TARGET_ROOT"
@@ -98,13 +98,15 @@ patch_ini() {
 
   awk -v remove_mode="$remove_mode" '
     BEGIN {
-      req[1] = "ServerActors=SHMapVote_v2.SHMapVoteServerActor"
+      req[1] = "ServerActors=SHMapVote_v3.SHMapVoteServerActor"
       req[2] = "ServerPackages=SHMapPackBase"
-      req[3] = "ServerPackages=SHMapVote_v2"
+      req[3] = "ServerPackages=SHMapVote_v3"
       req[4] = "ServerPackages=SHMapPack_Bow_v2"
       leg[1] = "ServerActors=SHMapVote_v1.SHMapVoteServerActor"
       leg[2] = "ServerPackages=SHMapVote_v1"
       leg[3] = "ServerPackages=SHMapPack_Bow_v1"
+      leg[4] = "ServerActors=SHMapVote_v2.SHMapVoteServerActor"
+      leg[5] = "ServerPackages=SHMapVote_v2"
       in_eng = 0
       found_eng = 0
       eol = "\n"
@@ -139,7 +141,7 @@ patch_ini() {
 
       if (in_eng == 1) {
         skip = 0
-        for (k = 1; k <= 3; k++) {
+        for (k = 1; k <= 5; k++) {
           if (tl == tolower(leg[k])) { skip = 1; break }
         }
         if (skip == 0 && remove_mode == 1) {
@@ -180,9 +182,9 @@ patch_ini() {
   fi
 }
 
-PKG_FILES=("SHMapPackBase.u" "SHMapVote_v2.u" "SHMapVote_v2.ucl" "SHMapPack_Bow_v2.u")
-LEGACY_PKG_FILES=("SHMapVote_v1.u" "SHMapVote_v1.ucl" "SHMapPack_Bow_v1.u")
-REDIR_FILES=("SHMapPackBase.u.uz2" "SHMapVote_v2.u.uz2" "SHMapPack_Bow_v2.u.uz2")
+PKG_FILES=("SHMapPackBase.u" "SHMapVote_v3.u" "SHMapVote_v3.ucl" "SHMapPack_Bow_v2.u")
+LEGACY_PKG_FILES=("SHMapVote_v1.u" "SHMapVote_v1.ucl" "SHMapPack_Bow_v1.u" "SHMapVote_v2.u" "SHMapVote_v2.ucl")
+REDIR_FILES=("SHMapPackBase.u.uz2" "SHMapVote_v3.u.uz2" "SHMapPack_Bow_v2.u.uz2")
 
 if [[ "$UNINSTALL" -eq 1 ]]; then
   patch_ini "$TARGET_INI" 1
@@ -209,7 +211,7 @@ done
 for lf in "${LEGACY_PKG_FILES[@]}"; do
   if [[ -f "$TARGET_SYS/$lf" ]]; then
     [[ "$DRY_RUN" -eq 0 ]] && rm -f "$TARGET_SYS/$lf"
-    echo "      Removed legacy v1 file -> $TARGET_SYS/$lf"
+    echo "      Removed legacy file -> $TARGET_SYS/$lf"
   fi
 done
 
@@ -217,13 +219,66 @@ if [[ ! -f "$TARGET_SYS/SHMapVote.ini" ]]; then
   [[ "$DRY_RUN" -eq 0 ]] && cp -f "$BUNDLE_SYS/SHMapVote.ini" "$TARGET_SYS/SHMapVote.ini"
   echo "      Created default config -> $TARGET_SYS/SHMapVote.ini"
 else
-  if ! grep -qi '^\[SHMapVote_v2\.MutSHMapVote\]' "$TARGET_SYS/SHMapVote.ini"; then
-    if [[ "$DRY_RUN" -eq 0 ]]; then
-      printf '\n[SHMapVote_v2.MutSHMapVote]\nPreviewPacks=SHMapPack_Bow_v2.BowPreviewPack\nDefaultColumns=3\nbAutoFocusSearch=True\n' >> "$TARGET_SYS/SHMapVote.ini"
+  if ! grep -qi '^\[SHMapVote_v3\.MutSHMapVote\]' "$TARGET_SYS/SHMapVote.ini"; then
+    if grep -qi '^\[SHMapVote_v2\.MutSHMapVote\]' "$TARGET_SYS/SHMapVote.ini"; then
+      if [[ "$DRY_RUN" -eq 0 ]]; then
+        stamp="$(date +%Y%m%d_%H%M%S)"
+        cp -p "$TARGET_SYS/SHMapVote.ini" "$TARGET_SYS/SHMapVote.ini.bak.${stamp}"
+        awk '
+          BEGIN { in_v2 = 0; has_totals = 0; eol = "\n"; n = 0 }
+          NR == 1 && /\r$/ { eol = "\r\n" }
+          {
+            line = $0; sub(/\r$/, "", line)
+            t = line; gsub(/^[ \t]+|[ \t]+$/, "", t)
+            if (t ~ /^\[.*\]$/) {
+              in_v2 = (tolower(t) == "[shmapvote_v2.mutshmapvote]")
+              next
+            }
+            if (in_v2 && t != "") {
+              keys[++n] = line
+              if (tolower(t) ~ /^bshowratingtotals=/) has_totals = 1
+            }
+          }
+          END {
+            printf "%s[SHMapVote_v3.MutSHMapVote]%s", eol, eol
+            for (i = 1; i <= n; i++) printf "%s%s", keys[i], eol
+            if (!has_totals) printf "bShowRatingTotals=False%s", eol
+          }
+        ' "$TARGET_SYS/SHMapVote.ini" >> "$TARGET_SYS/SHMapVote.ini"
+      fi
+      echo "      Migrated [SHMapVote_v2.MutSHMapVote] -> [SHMapVote_v3.MutSHMapVote] in SHMapVote.ini"
+    else
+      if [[ "$DRY_RUN" -eq 0 ]]; then
+        printf '\n[SHMapVote_v3.MutSHMapVote]\nPreviewPacks=SHMapPack_Bow_v2.BowPreviewPack\nDefaultColumns=3\nbAutoFocusSearch=True\nbShowRatingTotals=False\n' >> "$TARGET_SYS/SHMapVote.ini"
+      fi
+      echo "      Upgraded SHMapVote.ini with [SHMapVote_v3.MutSHMapVote]"
     fi
-    echo "      Upgraded SHMapVote.ini with [SHMapVote_v2.MutSHMapVote]"
   else
     echo "      Preserved existing config -> $TARGET_SYS/SHMapVote.ini"
+  fi
+fi
+
+if [[ -f "$TARGET_SYS/SHMapRatings.ini" ]]; then
+  if grep -qi '^\[SHMapVote_v2\.SHMapRatingsStore\]' "$TARGET_SYS/SHMapRatings.ini" \
+     && ! grep -qi '^\[SHMapVote_v3\.SHMapRatingsStore\]' "$TARGET_SYS/SHMapRatings.ini"; then
+    if [[ "$DRY_RUN" -eq 0 ]]; then
+      stamp="$(date +%Y%m%d_%H%M%S)"
+      cp -p "$TARGET_SYS/SHMapRatings.ini" "$TARGET_SYS/SHMapRatings.ini.bak.${stamp}"
+      tmp_rat="$(mktemp)"
+      awk '
+        {
+          line = $0; cr = (line ~ /\r$/ ? "\r" : "")
+          sub(/\r$/, "", line)
+          t = line; gsub(/^[ \t]+|[ \t]+$/, "", t)
+          if (tolower(t) == "[shmapvote_v2.shmapratingsstore]")
+            printf "[SHMapVote_v3.SHMapRatingsStore]%s\n", cr
+          else
+            printf "%s%s\n", line, cr
+        }
+      ' "$TARGET_SYS/SHMapRatings.ini" > "$tmp_rat"
+      mv "$tmp_rat" "$TARGET_SYS/SHMapRatings.ini"
+    fi
+    echo "      Migrated [SHMapVote_v2.SHMapRatingsStore] -> [SHMapVote_v3.SHMapRatingsStore] in SHMapRatings.ini"
   fi
 fi
 
@@ -250,4 +305,4 @@ else
 fi
 
 echo ""
-echo "Done! Restart your UT2004 server to activate SHMapVote v2."
+echo "Done! Restart your UT2004 server to activate SHMapVote v3."

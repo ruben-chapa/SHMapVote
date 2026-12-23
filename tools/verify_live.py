@@ -1,4 +1,4 @@
-"""End-to-end live verification of SHMapVote_v2 (UI + Ratings + !like/!dislike + CSV export)."""
+"""End-to-end live verification of SHMapVote_v3 (Cards + List + Rate Any Map + !dislike + Double-Click Vote + CSV export)."""
 
 import ctypes
 import ctypes.wintypes as wt
@@ -220,29 +220,33 @@ def main():
         # 1. Open Map Voting from Mid-Game Menu
         click_rel(rect, 0.695, 0.736)
         time.sleep(1.5)
-        grab_shot(rect, "v2_01_default_3col.png")
+        grab_shot(rect, "v3_01_cards_default.png")
 
-        # 2. Click "LIKE" pill button in the prominent rating banner (rb_RateBar):
-        # Window: Left=0.06 Width=0.88, Top=0.03 Height=0.94
-        # rb_RateBar: WinTop=0.140..0.204 -> Center Screen Y = 0.03 + 0.94*0.172 = 0.192
-        # Like pill center on 1920x1080 -> Screen X ~ 0.731
-        click_rel(rect, 0.731, 0.192)
+        # 2. Single-click Card 2 (CTF-(1on1-Hourglass)) to select & point rate bar at it (shows mini preview), then click LIKE!
+        # Cards grid: ListTop=0.190 ListHeight=0.590 -> Row 0 center Y ~ 0.03 + 0.94*0.330 = 0.340
+        # rb_RateBar: WinTop=0.078..0.142 -> Center Screen Y = 0.03 + 0.94*0.110 = 0.133; Like pill center X ~ 0.731
+        click_rel(rect, 0.500, 0.340)
+        time.sleep(0.5)
+        click_rel(rect, 0.731, 0.133)
         time.sleep(0.8)
-        grab_shot(rect, "v2_02_rated_up.png")
+        grab_shot(rect, "v3_02_rate_selected_map.png")
 
-        # 3. Flip vote using "!dislike" in the Say chat box at bottom!
-        # f_Chat WinTop=0.818 Height=0.162; ed_Chat WinLeft=0.007..0.707, WinTop=0.869..0.975 inside f_Chat
-        # Screen X = 0.06 + 0.88*(0.02 + 0.96*0.40) = 0.416
-        # Screen Y = 0.03 + 0.94*(0.818 + 0.162*0.91) = 0.937
+        # 3. Switch to List view using toolbar "List" button (WinLeft=0.589..0.651, ToolTop=0.149..0.183 -> 0.606, 0.186)
+        click_rel(rect, 0.606, 0.186)
+        time.sleep(0.8)
+        grab_shot(rect, "v3_03_list_view.png")
+
+        # 4. Type "!dislike" in the Say chat box at bottom (always rates CURRENT map CTF-Chrome)
         click_rel(rect, 0.416, 0.937)
         time.sleep(0.2)
         type_text("!dislike")
         send_scancode_key(0x1C)  # Enter
-        time.sleep(0.8)
-        grab_shot(rect, "v2_03_flipped_via_chat.png")
+        time.sleep(1.5)  # allow 1s queued/dirty INI save flush
 
-        # 4. Double-click a playable card (2nd card in 3-col: CTF-(1on1-Hourglass)) to win vote & trigger ServerTraveling -> ExportCSV!
-        click_rel(rect, 0.500, 0.390, dbl=True)
+        # 5. Switch back to Cards view and double-click Card 2 (CTF-(1on1-Hourglass)) to win vote & trigger ServerTraveling -> ExportCSV!
+        click_rel(rect, 0.606, 0.186)
+        time.sleep(0.6)
+        click_rel(rect, 0.500, 0.340, dbl=True)
         time.sleep(2.5)
 
         user32.PostMessageW(hwnd, 0x0010, 0, 0)

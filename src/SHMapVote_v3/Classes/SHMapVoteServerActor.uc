@@ -34,7 +34,7 @@ function TryRegisterMutator()
         return;
     }
 
-    Level.Game.AddMutator("SHMapVote_v2.MutSHMapVote", False);
+    Level.Game.AddMutator("SHMapVote_v3.MutSHMapVote", False);
     foreach DynamicActors(class'MutSHMapVote', Existing)
     {
         bRegistered = True;
