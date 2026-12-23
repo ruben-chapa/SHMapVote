@@ -9,6 +9,9 @@ var string CachedPackCSV;
 var string CurrentMapName;
 var SHMapRatingsStore RatingsStore;
 var SHMapVoteBroadcastHandler VoteBH;
+var BroadcastHandler LastChatHead;
+var string LastChatChain;
+var int ChatInserts;
 var bool bMatchPlayedRecorded;
 
 function PostBeginPlay()
@@ -28,18 +31,105 @@ function PostBeginPlay()
     Log("SHMapVote: current map is" @ CurrentMapName, 'SHMapVote');
     RatingsStore = new class'SHMapRatingsStore';
 
-    if ( Level.Game != None && Level.Game.BroadcastHandler != None )
+    SetTimer(1.0, True);
+    EnsureChatHandler();
+    EnsureHooks();
+}
+
+// Keeps a !like/!dislike handler in Level.Game's chain of chat handlers. It goes right after the
+// first handler rather than at the end, so the commands only depend on that first handler passing
+// chat on, not on every other mod's handler. Not in front of it, so the first handler's own
+// Broadcast and BroadcastTeam still run. Adds a new one if something takes it out, and logs the
+// chain when it changes.
+function EnsureChatHandler()
+{
+    local BroadcastHandler Head;
+    local Mutator M;
+    local string Chain, Muts;
+    local int Pos, i;
+
+    if ( Level.Game == None || Level.Game.BroadcastHandler == None )
+        return;
+    Head = Level.Game.BroadcastHandler;
+
+    Chain = DescribeChatChain(Pos);
+    if ( Pos == 0 )
     {
-        VoteBH = Spawn(class'SHMapVoteBroadcastHandler', self);
-        if ( VoteBH != None )
+        if ( ChatInserts < 10 )
         {
-            VoteBH.ParentMut = self;
-            Level.Game.BroadcastHandler.RegisterBroadcastHandler(VoteBH);
+            if ( ChatInserts > 0 )
+                Log("!like/!dislike chat handler was taken out of the chain, adding a new one", 'SHMapVote');
+            ChatInserts++;
+            InsertChatHandler(Head);
+            Chain = DescribeChatChain(Pos);
+        }
+        else if ( ChatInserts == 10 )
+        {
+            ChatInserts++;
+            Log("!like/!dislike chat handler keeps being taken out of the chain, no longer adding it again", 'SHMapVote');
         }
     }
 
-    SetTimer(1.0, True);
-    EnsureHooks();
+    if ( Chain == LastChatChain && Head == LastChatHead )
+        return;
+    LastChatChain = Chain;
+    LastChatHead = Head;
+
+    if ( Pos == 0 )
+        Chain $= " (!like/!dislike handler NOT in the chain)";
+    Log("chat handlers: " $ Chain, 'SHMapVote');
+
+    for ( M = Level.Game.BaseMutator; M != None && i < 32; M = M.NextMutator )
+    {
+        i++;
+        if ( Muts != "" )
+            Muts $= ", ";
+        Muts $= string(M.Class);
+    }
+    Log("game " $ string(Level.Game.Class) $ ", mutators: " $ Muts, 'SHMapVote');
+}
+
+// Links a new handler in right after Head. Always a new one: a handler that Head can no longer
+// reach may still be linked from somewhere else (for example from a head another mod is about to
+// put back), so its link onward is left alone.
+function InsertChatHandler(BroadcastHandler Head)
+{
+    local SHMapVoteBroadcastHandler NewBH;
+
+    NewBH = Spawn(class'SHMapVoteBroadcastHandler', self);
+    if ( NewBH == None )
+        return;
+    NewBH.ParentMut = self;
+    NewBH.NextBroadcastHandler = Head.NextBroadcastHandler;
+    Head.NextBroadcastHandler = NewBH;
+    VoteBH = NewBH;
+}
+
+// The chat handler chain from Level.Game.BroadcastHandler, as class names. Pos is the place of the
+// first live !like/!dislike handler in it (1 = first), 0 if there is none, -1 if the walk stopped
+// at the cap (too long or a loop).
+function string DescribeChatChain(out int Pos)
+{
+    local BroadcastHandler BH;
+    local string S;
+    local int i;
+
+    Pos = 0;
+    for ( BH = Level.Game.BroadcastHandler; BH != None; BH = BH.NextBroadcastHandler )
+    {
+        i++;
+        if ( i > 32 )
+        {
+            Pos = -1;
+            return S $ " -> ... (stopped after 32 handlers: too long or a loop)";
+        }
+        if ( S != "" )
+            S $= " -> ";
+        S $= string(BH.Class);
+        if ( Pos == 0 && SHMapVoteBroadcastHandler(BH) != None && !BH.bDeleteMe )
+            Pos = i;
+    }
+    return S;
 }
 
 function string ResolveCurrentMapName()
@@ -92,6 +182,7 @@ function string BuildPackCSV()
 
 function Timer()
 {
+    EnsureChatHandler();
     EnsureHooks();
 }
 
