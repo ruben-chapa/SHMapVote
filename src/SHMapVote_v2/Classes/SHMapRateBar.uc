@@ -5,6 +5,7 @@ class SHMapRateBar extends GUIComponent;
 
 var string MapName;
 var int CurrentVote; // 0=none, 1=like, -1=dislike
+var bool bSelectedMap; // rating a map picked in the window, not the current map
 
 var Texture PreviewTex;
 var int PrevU, PrevV, PrevUL, PrevVL;
@@ -22,10 +23,12 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     OnClick = InternalOnClick;
 }
 
-function SetMapInfo(string InMapName, int InVote)
+// bInSelected: InMapName is a map selected in the window, not the one being played
+function SetMapInfo(string InMapName, int InVote, optional bool bInSelected)
 {
     MapName = InMapName;
     CurrentVote = InVote;
+    bSelectedMap = bInSelected;
 }
 
 function SetMapPreview(Texture Tex, int U, int V, int UL, int VL)
@@ -282,7 +285,7 @@ function bool InternalOnDraw(Canvas C)
     DrawPillButton(C, LikeX, LikeY, LikeW, LikeH, Texture'ThumbUpTex', LikeLbl, (CurrentVote == 1), (HoveredBtn == 1), True, BtnFont);
     DrawPillButton(C, DislikeX, DislikeY, DislikeW, DislikeH, Texture'ThumbDownTex', DislikeLbl, (CurrentVote == -1), (HoveredBtn == -1), False, BtnFont);
 
-    // Optional mini preview thumbnail of current map on left
+    // Optional mini preview thumbnail of the rated map on left
     TextLeft = L + 16.0;
     if ( PreviewTex != None )
     {
@@ -297,7 +300,12 @@ function bool InternalOnDraw(Canvas C)
 
     MaxTextW = FMax(60.0, LikeX - TextLeft - 16.0);
 
-    if ( MapName != "" )
+    if ( MapName != "" && bSelectedMap )
+    {
+        PrefixText = "RATE MAP: ";
+        ShownMap = MapName;
+    }
+    else if ( MapName != "" )
     {
         PrefixText = "RATE CURRENT MAP: ";
         ShownMap = MapName;
@@ -313,7 +321,17 @@ function bool InternalOnDraw(Canvas C)
     if ( ShownMap != "" )
         ShownMap = TruncateToWidth(C, ShownMap, FMax(32.0, MaxTextW - PrefixW));
 
-    if ( CurrentVote == 1 )
+    // !like and !dislike in chat rate only the current map
+    if ( bSelectedMap )
+    {
+        if ( CurrentVote == 1 )
+            SubText = "You gave this map a Thumbs Up. Double-click it to vote for it as the next map.";
+        else if ( CurrentVote == -1 )
+            SubText = "You gave this map a Thumbs Down. Double-click it to vote for it as the next map.";
+        else
+            SubText = "Click a thumb to rate this map. Double-click it to vote for it as the next map.";
+    }
+    else if ( CurrentVote == 1 )
         SubText = "You gave this map a Thumbs Up - click DISLIKE or type !dislike to switch";
     else if ( CurrentVote == -1 )
         SubText = "You gave this map a Thumbs Down - click LIKE or type !like to switch";

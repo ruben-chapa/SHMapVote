@@ -4,6 +4,10 @@ class MutSHMapVote extends Mutator
 var config array<string> PreviewPacks;
 var config int DefaultColumns;
 var config bool bAutoFocusSearch;
+// Show players each map's like and dislike totals (List view columns, card
+// counts, Sort: Likes). Off by default, so ratings don't bias map votes; when
+// off, the server never sends the totals to players.
+var config bool bShowRatingTotals;
 
 var string CachedPackCSV;
 var string CurrentMapName;
@@ -13,6 +17,7 @@ var BroadcastHandler LastChatHead;
 var string LastChatChain;
 var int ChatInserts;
 var bool bMatchPlayedRecorded;
+var array<int> RatingVoteIndex; // xVoting map index of each RatingsStore entry; -1 = not in the vote list, -2 = not looked up yet
 
 function PostBeginPlay()
 {
@@ -184,6 +189,19 @@ function Timer()
 {
     EnsureChatHandler();
     EnsureHooks();
+    ApplyQueuedRatings();
+    SaveRatingsIfChanged();
+}
+
+// The store only marks itself changed when a rating is recorded; write
+// SHMapRatings.ini at most once a second (and on map change, ServerTraveling).
+function SaveRatingsIfChanged()
+{
+    if ( RatingsStore != None && RatingsStore.bDirty )
+    {
+        RatingsStore.SaveConfig();
+        RatingsStore.bDirty = False;
+    }
 }
 
 function string GetPlayerHashSafe(PlayerController PC)
@@ -228,6 +246,7 @@ function EnsureHooks()
                 H.PackListCSV = CachedPackCSV;
                 H.DefaultColumns = DefaultColumns;
                 H.bAutoFocusSearch = bAutoFocusSearch;
+                H.bShowRatingTotals = bShowRatingTotals;
                 H.CurrentMapName = CurrentMapName;
                 if ( RatingsStore != None )
                 {
@@ -251,24 +270,128 @@ function SHMapVoteClientHook FindHookFor(PlayerController PC)
     return None;
 }
 
+// The current map: !like / !dislike, mutate like / dislike, and the vote
+// window's rate bar when no other map is selected.
 function SubmitPlayerRating(PlayerController PC, int VoteVal)
 {
-    local string PHash, VoteLabel;
-    local int Outcome;
-    local SHMapVoteClientHook H;
+    RateMap(PC, CurrentMapName, VoteVal);
+}
 
-    if ( PC == None || RatingsStore == None || (VoteVal != 1 && VoteVal != -1) )
+// The map selected in the vote window, by xVoting map index.
+function RateMapByIndex(PlayerController PC, int MapIdx, int VoteVal)
+{
+    local xVotingHandler VH;
+
+    VH = xVotingHandler(Level.Game.VotingHandler);
+    if ( VH == None || MapIdx < 0 || MapIdx >= VH.MapList.Length )
         return;
+    RateMap(PC, VH.MapList[MapIdx].MapName, VoteVal);
+}
+
+// Every rating comes through here. A player gets at most four a second; a
+// faster one is queued and recorded by the Timer (ApplyQueuedRatings), so the
+// player's last click always counts and their buttons stay right.
+function RateMap(PlayerController PC, string MapName, int VoteVal)
+{
+    local SHMapVoteClientHook H;
+    local int i;
+
+    if ( PC == None || RatingsStore == None || MapName == "" || (VoteVal != 1 && VoteVal != -1) )
+        return;
+
+    H = FindHookFor(PC);
+    if ( H != None )
+    {
+        if ( H.LastRateTime > 0 && Level.TimeSeconds - H.LastRateTime < 0.25 )
+        {
+            QueueRating(H, MapName, VoteVal);
+            return;
+        }
+        H.LastRateTime = Level.TimeSeconds;
+        // This rating replaces one still queued for the same map
+        for ( i = H.QueuedMaps.Length - 1; i >= 0; i-- )
+        {
+            if ( H.QueuedMaps[i] ~= MapName )
+            {
+                H.QueuedMaps.Remove(i, 1);
+                H.QueuedVotes.Remove(i, 1);
+            }
+        }
+    }
+    RecordRating(PC, H, MapName, VoteVal);
+}
+
+function QueueRating(SHMapVoteClientHook H, string MapName, int VoteVal)
+{
+    local int i;
+
+    for ( i = 0; i < H.QueuedMaps.Length; i++ )
+    {
+        if ( H.QueuedMaps[i] ~= MapName )
+        {
+            H.QueuedVotes[i] = VoteVal;
+            return;
+        }
+    }
+    if ( H.QueuedMaps.Length >= 16 )
+        return; // nobody rates 16 maps in a second by hand
+    i = H.QueuedMaps.Length;
+    H.QueuedMaps.Length = i + 1;
+    H.QueuedVotes.Length = i + 1;
+    H.QueuedMaps[i] = MapName;
+    H.QueuedVotes[i] = VoteVal;
+}
+
+function ApplyQueuedRatings()
+{
+    local SHMapVoteClientHook H;
+    local PlayerController PC;
+    local string MapName;
+    local int VoteVal;
+
+    foreach DynamicActors(class'SHMapVoteClientHook', H)
+    {
+        PC = H.PlayerOwner;
+        if ( PC == None )
+            PC = PlayerController(H.Owner);
+        while ( H.QueuedMaps.Length > 0 )
+        {
+            MapName = H.QueuedMaps[0];
+            VoteVal = H.QueuedVotes[0];
+            H.QueuedMaps.Remove(0, 1);
+            H.QueuedVotes.Remove(0, 1);
+            if ( PC != None )
+                RecordRating(PC, H, MapName, VoteVal);
+        }
+    }
+}
+
+function RecordRating(PlayerController PC, SHMapVoteClientHook H, string MapName, int VoteVal)
+{
+    local string PHash, VoteLabel, DateStr;
+    local int Outcome, MapIdx;
+    local bool bCurrent;
 
     PHash = GetPlayerHashSafe(PC);
     if ( PHash == "" )
         return;
 
-    Outcome = RatingsStore.RecordPlayerVote(CurrentMapName, PHash, VoteVal, FormatDate());
+    // Only the map being played gets a LastPlayed date
+    bCurrent = (MapName ~= CurrentMapName);
+    if ( bCurrent )
+        DateStr = FormatDate();
+    Outcome = RatingsStore.RecordPlayerVote(MapName, PHash, VoteVal, DateStr);
 
-    H = FindHookFor(PC);
     if ( H != None )
-        H.MyCurrentMapVote = VoteVal;
+    {
+        if ( bCurrent )
+            H.MyCurrentMapVote = VoteVal;
+        MapIdx = VoteIndexOfMap(MapName);
+        if ( MapIdx >= 0 )
+            H.ClientUpdateMyVote(MapIdx, VoteVal);
+    }
+    if ( Outcome != 0 )
+        SendMapRatingToAll(MapName);
 
     if ( VoteVal == 1 )
         VoteLabel = "Thumbs Up";
@@ -276,11 +399,66 @@ function SubmitPlayerRating(PlayerController PC, int VoteVal)
         VoteLabel = "Thumbs Down";
 
     if ( Outcome == 0 )
-        PC.ClientMessage("SHMapVote: You already rated " $ CurrentMapName $ " " $ VoteLabel $ ".");
+        PC.ClientMessage("SHMapVote: You already rated " $ MapName $ " " $ VoteLabel $ ".");
     else if ( Outcome == 2 )
-        PC.ClientMessage("SHMapVote: Updated rating for " $ CurrentMapName $ " to " $ VoteLabel $ ".");
+        PC.ClientMessage("SHMapVote: Updated rating for " $ MapName $ " to " $ VoteLabel $ ".");
     else
-        PC.ClientMessage("SHMapVote: Rated " $ CurrentMapName $ " " $ VoteLabel $ ". Thanks!");
+        PC.ClientMessage("SHMapVote: Rated " $ MapName $ " " $ VoteLabel $ ". Thanks!");
+}
+
+// The map's index in xVoting's map list, which is also its index in every
+// player's vote window; -1 if it isn't in the list.
+function int VoteIndexOfMap(string MapName)
+{
+    local xVotingHandler VH;
+    local int i;
+
+    VH = xVotingHandler(Level.Game.VotingHandler);
+    if ( VH == None )
+        return -1;
+    for ( i = 0; i < VH.MapList.Length; i++ )
+    {
+        if ( VH.MapList[i].MapName ~= MapName )
+            return i;
+    }
+    return -1;
+}
+
+// VoteIndexOfMap for RatingsStore entry R, looked up once per entry (entries
+// are only ever added, so the positions don't change).
+function int VoteIndexOfRating(int R)
+{
+    local xVotingHandler VH;
+
+    if ( RatingsStore == None || R < 0 || R >= RatingsStore.Ratings.Length )
+        return -1;
+    VH = xVotingHandler(Level.Game.VotingHandler);
+    if ( VH == None || VH.MapList.Length == 0 )
+        return -1; // map list not loaded yet: look again next time
+    while ( RatingVoteIndex.Length <= R )
+        RatingVoteIndex[RatingVoteIndex.Length] = -2;
+    if ( RatingVoteIndex[R] == -2 )
+        RatingVoteIndex[R] = VoteIndexOfMap(RatingsStore.Ratings[R].MapName);
+    return RatingVoteIndex[R];
+}
+
+// Send a map's new like and dislike totals to every player who has the others.
+function SendMapRatingToAll(string MapName)
+{
+    local SHMapVoteClientHook H;
+    local int R, MapIdx;
+
+    if ( RatingsStore == None || !bShowRatingTotals )
+        return;
+    R = RatingsStore.FindMapIndex(MapName);
+    MapIdx = VoteIndexOfRating(R);
+    if ( MapIdx < 0 )
+        return;
+    foreach DynamicActors(class'SHMapVoteClientHook', H)
+    {
+        if ( H.bRatingsSending )
+            H.ClientUpdateRating(MapIdx, RatingsStore.Ratings[R].Up, RatingsStore.Ratings[R].Down);
+    }
 }
 
 static function string CsvField(string S)
@@ -333,7 +511,9 @@ function ServerTraveling(string URL, bool bItems)
 {
     if ( RatingsStore != None )
     {
+        ApplyQueuedRatings();
         RatingsStore.SaveConfig();
+        RatingsStore.bDirty = False;
         ExportCSV();
     }
     Super.ServerTraveling(URL, bItems);
@@ -375,6 +555,7 @@ defaultproperties
     PreviewPacks(0)="SHMapPack_Bow_v2.BowPreviewPack"
     DefaultColumns=3
     bAutoFocusSearch=True
+    bShowRatingTotals=False
     FriendlyName="SH Visual Map Picker & Ratings"
     Description="Visual thumbnail card-grid map voting with live search and in-game Thumbs Up/Down map ratings."
 }

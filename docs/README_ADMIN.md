@@ -27,13 +27,18 @@ Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v2_
 ---
 
 ## In-Game Map Ratings & CSV Export (New in `v2`)
-- **How players rate the current / just-finished map:**
+- **How players rate maps:**
   - **Chat commands (in game or vote screen chat):** `!like` or `!dislike` (case-insensitive, suppressed from public chat with a private confirmation message to the voter).
   - **Console commands:** `mutate like` or `mutate dislike`.
   - **1-Click Rating Banner:** Full-width `RATE CURRENT MAP` banner in the Map Voting window with custom Thumbs Up / Thumbs Down icon buttons (`LIKE` / `DISLIKE`, turning solid green `LIKED` or red `DISLIKED`) plus a mini preview thumbnail of the current map when available.
+  - **Any map in the vote window:** clicking a map card or list row points the banner at that map (`RATE MAP:`), so players can rate any map in the list. A double-click, Enter or Submit still votes for it as the next map. Chat and console commands always rate the current map.
 - **Anti-spam & zero bias:**
   - Votes are deduplicated per map by `PlayerIDHash` (players can flip between Up and Down without inflating `UniqueRaters`).
-  - Community scores are **hidden** from players and there is **no** "Top Rated" sort option, keeping map voting unbiased.
+  - By default, community scores are **hidden** from players and there is **no** "Top Rated" sort option, keeping map voting unbiased.
+- **Optional: show like/dislike totals to players (off by default):**
+  - With the server stopped, set `bShowRatingTotals=True` under `[SHMapVote_v2.MutSHMapVote]` in `System/SHMapVote.ini` (the mutator adds the line, set to `False`, on its first map).
+  - Players then see each map's likes and dislikes: `Likes` / `Dislikes` columns after `Votes` in the vote window's List view (click a heading to sort), thumb counts on the map cards, a `Sort: Likes` option, and the counts on the selected-map line. Totals update for everyone when someone rates a map.
+  - With `False`, the server never sends the totals to players.
 - **Persistence & CSV Export:**
   - Stored persistently on the server in **`System/SHMapRatings.ini`**.
   - Auto-exported on every map change (`ServerTraveling`), or manually anytime by an admin via console:

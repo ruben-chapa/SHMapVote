@@ -20,6 +20,7 @@ var int LocalVotedGameConfigIndex;
 var array<ResolvedPreview> Previews;
 var array<int> VisibleMaps;
 var array<int> MapVotes;
+var SHMapVoteClientHook RatingsHook; // like/dislike totals per map; set by the page
 
 var int NumCols;
 var int TopRow;
@@ -331,6 +332,27 @@ function DrawBadge(Canvas C, float X, float Y, string Text, byte BR, byte BG, by
     C.DrawTextClipped(Text, False);
 }
 
+// A thumb icon and its count on a card's metadata line, in the colour of the
+// LIKE or DISLIKE button (grey for 0). Returns the width drawn.
+function float DrawRatingCount(Canvas C, float X, float Y, float Size, Texture Icon, int Count, byte R, byte G, byte B)
+{
+    local float TW, TH;
+
+    if ( Count == 0 )
+    {
+        R = 147;
+        G = 160;
+        B = 184;
+    }
+    C.SetDrawColor(R, G, B, 255);
+    C.SetPos(X, Y);
+    C.DrawTileClipped(Icon, Size, Size, 0, 0, Icon.USize, Icon.VSize);
+    C.TextSize(string(Count), TW, TH);
+    C.SetPos(X + Size + 3.0, Y);
+    C.DrawTextClipped(string(Count), False);
+    return Size + 3.0 + TW;
+}
+
 function int HitTest(float MX, float MY)
 {
     local int StartIdx, RelRow, Col, Pos;
@@ -384,6 +406,13 @@ function bool InternalOnDraw(Canvas C)
     local string MapName, MetaText, BadgeText;
     local float BW, TW, TH;
     local ResolvedPreview Prev;
+    local float RX, RY, RightLimit, UpW, DownW;
+    local int Ups, Downs;
+
+    // Hidden in List view. In testing the grid still drew over the list after
+    // SetVisibility(False), so check here; True skips the default drawing too.
+    if ( !bVisible )
+        return True;
 
     OldClipX = C.ClipX;
     OldClipY = C.ClipY;
@@ -551,14 +580,34 @@ function bool InternalOnDraw(Canvas C)
             C.SetDrawColor(147, 160, 184, 255);
             C.SetPos(CardX + 7.0, CardY + CachedThumbH + 8.0 + TitleH);
             C.DrawTextClipped(MetaText, False);
+            C.TextSize(MetaText, TW, TH);
+            RX = CardX + 7.0 + TW + 14.0;
+            RY = CardY + CachedThumbH + 8.0 + TitleH;
+            RightLimit = CardX + CachedCardW - 7.0;
 
             if ( Votes > 0 )
             {
                 MetaText = string(Votes) $ "v";
                 C.TextSize(MetaText, TW, TH);
                 C.SetDrawColor(110, 175, 255, 255);
-                C.SetPos(CardX + CachedCardW - TW - 7.0, CardY + CachedThumbH + 8.0 + TitleH);
+                C.SetPos(CardX + CachedCardW - TW - 7.0, RY);
                 C.DrawTextClipped(MetaText, False);
+                RightLimit -= TW + 10.0;
+            }
+
+            // Likes and dislikes after Played & Seq, if the server shows them
+            // (MutSHMapVote.bShowRatingTotals) and there is room for both
+            if ( RatingsHook != None && RatingsHook.bShowRatingTotals )
+            {
+                Ups = RatingsHook.GetMapUps(MapIdx);
+                Downs = RatingsHook.GetMapDowns(MapIdx);
+                C.TextSize(string(Ups), UpW, TH);
+                C.TextSize(string(Downs), DownW, TH);
+                if ( RX + 2.0 * (MetaH + 3.0) + UpW + DownW + 12.0 <= RightLimit )
+                {
+                    RX += DrawRatingCount(C, RX, RY, MetaH, Texture'ThumbUpTex', Ups, 74, 222, 128) + 12.0;
+                    DrawRatingCount(C, RX, RY, MetaH, Texture'ThumbDownTex', Downs, 248, 113, 113);
+                }
             }
 
             // Card border
@@ -598,6 +647,8 @@ function bool InternalOnClick(GUIComponent Sender)
     local int HitPos;
     local float Now;
 
+    if ( !bVisible )
+        return False;
     if ( Controller == None )
         return True;
 
@@ -689,6 +740,9 @@ function bool JustActivated(float Now)
 
 function bool InternalOnKeyEvent(out byte Key, out byte State, float delta)
 {
+    // Hidden in List view: leave the keys (Enter, arrows, wheel) to the list
+    if ( !bVisible )
+        return False;
     if ( State == 3 )
     {
         if ( Key == 0xEC ) // IK_MouseWheelUp
