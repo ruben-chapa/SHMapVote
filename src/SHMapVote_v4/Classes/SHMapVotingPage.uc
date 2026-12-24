@@ -303,20 +303,14 @@ function SyncServerVote(SHMapVoteClientHook Hook)
 // when the active view depends on them, preserving scroll position.
 function RatingsChanged()
 {
-    local int KeepTop;
-
     if ( !bListView && (SortMode == 5 || RatingFilterMode != 0) )
     {
-        KeepTop = g_MapGrid.TopRow;
-        ApplyFilterAndSort();
-        g_MapGrid.SetTopRow(KeepTop);
+        ApplyFilterAndSort(True);
         return;
     }
     if ( bListView && RatingFilterMode != 0 )
     {
-        ResortTextList();
-        UpdateSelectedInfo(GetSelectedMap());
-        UpdateRateUI();
+        ApplyFilterAndSort(True);
         return;
     }
     if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None
@@ -460,7 +454,7 @@ function SubmitRate(int VoteVal)
         }
     }
     if ( RatingFilterMode != 0 )
-        ApplyFilterAndSort();
+        ApplyFilterAndSort(True);
     else
         UpdateRateUI();
 }
@@ -950,15 +944,20 @@ function SortVisibleMaps()
     }
 }
 
-function ApplyFilterAndSort()
+function ApplyFilterAndSort(optional bool bKeepScroll)
 {
-    local int m, p, PrevSelectedMap;
+    local int m, p, PrevSelectedMap, KeepGridTop, KeepListTop;
     local array<string> PrefixList;
     local string Query, MapUpper;
     local bool bMatchPrefix;
 
     if ( MVRI == None )
         return;
+
+    KeepGridTop = g_MapGrid.TopRow;
+    KeepListTop = 0;
+    if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None )
+        KeepListTop = lb_MapListBox.List.Top;
 
     PrevSelectedMap = g_MapGrid.GetSelectedMapIndex();
     RatingsHook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
@@ -1004,10 +1003,21 @@ function ApplyFilterAndSort()
     }
 
     SortVisibleMaps();
-    g_MapGrid.TopRow = 0;
-    g_MapGrid.SetSelectedMapIndex(PrevSelectedMap);
-    g_MapGrid.SyncScrollBar();
-    SyncTextList();
+    if ( bKeepScroll )
+    {
+        g_MapGrid.SetTopRow(KeepGridTop);
+        g_MapGrid.SetSelectedMapIndex(PrevSelectedMap);
+        SyncTextList();
+        if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None )
+            lb_MapListBox.List.SetTopItem(KeepListTop);
+    }
+    else
+    {
+        g_MapGrid.TopRow = 0;
+        g_MapGrid.SetSelectedMapIndex(PrevSelectedMap);
+        g_MapGrid.SyncScrollBar();
+        SyncTextList();
+    }
 
     l_Count.Caption = string(g_MapGrid.VisibleMaps.Length) $ "/" $ string(TotalInGametype) $ " maps";
     UpdateVoteSummary();
@@ -1096,7 +1106,7 @@ function UpdateMapVoteCount(int UpdatedIndex, bool bRemoved)
     SyncServerVote(class'SHMapVoteClientHook'.static.FindHook(PlayerOwner()));
     UpdateVoteSummary();
     if ( SortMode == 4 && !bListView )
-        ApplyFilterAndSort();
+        ApplyFilterAndSort(True);
     else
     {
         if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None
