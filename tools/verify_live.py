@@ -1,4 +1,4 @@
-"""Full automated QA regression suite for SHMapVote_v3.
+"""Full automated QA regression suite for SHMapVote_v4.
 
 Pass 1 (default bShowRatingTotals=False):
   - Cards view personal Like/Dislike badges + gold/crimson borders
@@ -34,7 +34,7 @@ SH_INI = SYS / "SHMapVote.ini"
 RATINGS_INI = SYS / "SHMapRatings.ini"
 RATINGS_CSV = USERLOGS / "MapRatings_csv.txt"
 
-PKG_NAME = "SHMapVote_v3"
+PKG_NAME = "SHMapVote_v4"
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
@@ -340,13 +340,13 @@ def main():
             click_rel(rect, 0.550, 0.194)
             time.sleep(0.35)
 
-            # Cycle Sort: A-Z -> Played -> Least -> Seq -> Votes (4 clicks), close & reopen via F11
+            # Cycle Sort: A-Z -> Played -> Least -> Seq -> Votes (4 clicks), close & reopen via Map Voting button
             for _ in range(4):
                 click_rel(rect, 0.709, 0.194)
                 time.sleep(0.18)
-            click_rel(rect, 0.870, 0.937)  # Close button
+            click_rel(rect, 0.870, 0.937)  # Close button -> returns to Mid-Game Menu
             time.sleep(0.7)
-            send_scancode_key(0x57)  # F11 -> mutate shmapvote
+            click_rel(rect, 0.695, 0.736)  # Reopen Map Voting
             time.sleep(1.3)
             click_rel(rect, 0.900, 0.500)
             time.sleep(0.25)

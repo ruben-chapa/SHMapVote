@@ -51,5 +51,5 @@ defaultproperties
 {
     // Right-click "View Screenshot and Description": xVoting's window, but
     // with the picture inside its frame (see SHMapInfoPage)
-    MapInfoPage="SHMapVote_v3.SHMapInfoPage"
+    MapInfoPage="SHMapVote_v4.SHMapInfoPage"
 }

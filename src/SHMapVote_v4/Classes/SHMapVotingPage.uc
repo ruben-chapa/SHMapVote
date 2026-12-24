@@ -1183,7 +1183,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    av_ActiveVotes=SHActiveVotesBar'SHMapVote_v3.SHMapVotingPage.ActiveVotesBar'
+    av_ActiveVotes=SHActiveVotesBar'SHMapVote_v4.SHMapVotingPage.ActiveVotesBar'
 
     Begin Object Class=SHMapRateBar Name=RateBar
         WinLeft=0.020000
@@ -1194,7 +1194,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    rb_RateBar=SHMapRateBar'SHMapVote_v3.SHMapVotingPage.RateBar'
+    rb_RateBar=SHMapRateBar'SHMapVote_v4.SHMapVotingPage.RateBar'
 
     Begin Object Class=GUILabel Name=SearchLabel
         Caption="Search:"
@@ -1207,7 +1207,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    l_SearchLabel=GUILabel'SHMapVote_v3.SHMapVotingPage.SearchLabel'
+    l_SearchLabel=GUILabel'SHMapVote_v4.SHMapVotingPage.SearchLabel'
 
     Begin Object Class=SHSearchEditBox Name=SearchEdit
         Hint="Type part of a map name to filter"
@@ -1219,7 +1219,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    eb_Search=SHSearchEditBox'SHMapVote_v3.SHMapVotingPage.SearchEdit'
+    eb_Search=SHSearchEditBox'SHMapVote_v4.SHMapVotingPage.SearchEdit'
 
     Begin Object Class=GUIButton Name=ClearSearchBtn
         Caption="X"
@@ -1232,7 +1232,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_ClearSearch=GUIButton'SHMapVote_v3.SHMapVotingPage.ClearSearchBtn'
+    b_ClearSearch=GUIButton'SHMapVote_v4.SHMapVotingPage.ClearSearchBtn'
 
     Begin Object Class=GUIButton Name=FilterBtn
         Caption="Filter: All"
@@ -1245,7 +1245,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_Filter=GUIButton'SHMapVote_v3.SHMapVotingPage.FilterBtn'
+    b_Filter=GUIButton'SHMapVote_v4.SHMapVotingPage.FilterBtn'
 
     Begin Object Class=GUIButton Name=ViewBtn
         Caption="List"
@@ -1258,7 +1258,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_View=GUIButton'SHMapVote_v3.SHMapVotingPage.ViewBtn'
+    b_View=GUIButton'SHMapVote_v4.SHMapVotingPage.ViewBtn'
 
     Begin Object Class=GUIButton Name=SortBtn
         Caption="Sort: A-Z"
@@ -1271,7 +1271,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_Sort=GUIButton'SHMapVote_v3.SHMapVotingPage.SortBtn'
+    b_Sort=GUIButton'SHMapVote_v4.SHMapVotingPage.SortBtn'
 
     Begin Object Class=GUIButton Name=ColsBtn
         Caption="3 Col"
@@ -1284,7 +1284,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_Cols=GUIButton'SHMapVote_v3.SHMapVotingPage.ColsBtn'
+    b_Cols=GUIButton'SHMapVote_v4.SHMapVotingPage.ColsBtn'
 
     Begin Object Class=GUILabel Name=CountLabel
         Caption="0/0 maps"
@@ -1297,7 +1297,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    l_Count=GUILabel'SHMapVote_v3.SHMapVotingPage.CountLabel'
+    l_Count=GUILabel'SHMapVote_v4.SHMapVotingPage.CountLabel'
 
     Begin Object Class=SHMapCardGrid Name=MapCardGrid
         WinLeft=0.020000
@@ -1308,7 +1308,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    g_MapGrid=SHMapCardGrid'SHMapVote_v3.SHMapVotingPage.MapCardGrid'
+    g_MapGrid=SHMapCardGrid'SHMapVote_v4.SHMapVotingPage.MapCardGrid'
 
     Begin Object Class=GUIVertScrollBar Name=GridScrollBar
         Step=1
@@ -1319,7 +1319,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    sb_Grid=GUIVertScrollBar'SHMapVote_v3.SHMapVotingPage.GridScrollBar'
+    sb_Grid=GUIVertScrollBar'SHMapVote_v4.SHMapVotingPage.GridScrollBar'
 
     Begin Object Class=GUILabel Name=SelectedInfoLabel
         Caption="Click a map card to select and rate it; double-click (or Enter/Submit) to vote for it"
@@ -1333,7 +1333,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    l_SelectedInfo=GUILabel'SHMapVote_v3.SHMapVotingPage.SelectedInfoLabel'
+    l_SelectedInfo=GUILabel'SHMapVote_v4.SHMapVotingPage.SelectedInfoLabel'
 
     // xVoting's map list box with a Votes column (List view; ApplyViewLayout
     // places it)
@@ -1342,7 +1342,7 @@ defaultproperties
         HeaderColumnPerc(1)=0.160000
         HeaderColumnPerc(2)=0.160000
         HeaderColumnPerc(3)=0.160000
-        DefaultListClass="SHMapVote_v3.SHMapVoteMapList"
+        DefaultListClass="SHMapVote_v4.SHMapVoteMapList"
         bVisibleWhenEmpty=True
         OnCreateComponent=SHMapListBox.InternalOnCreateComponent
         StyleName="ServerBrowserGrid"
@@ -1354,7 +1354,7 @@ defaultproperties
         bScaleToParent=True
         OnRightClick=SHMapListBox.InternalOnRightClick
     End Object
-    lb_MapListBox=SHMapVoteMapListBox'SHMapVote_v3.SHMapVotingPage.SHMapListBox'
+    lb_MapListBox=SHMapVoteMapListBox'SHMapVote_v4.SHMapVotingPage.SHMapListBox'
 
     WinTop=0.030000
     WinLeft=0.060000

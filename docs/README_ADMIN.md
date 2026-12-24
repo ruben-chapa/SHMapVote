@@ -1,21 +1,21 @@
-# SH Visual Map Picker & Ratings (`SHMapVote_v3`) — Server Admin Setup Guide
+# SH Visual Map Picker & Ratings (`SHMapVote_v4`) — Server Admin Setup Guide
 
-## Beta Testing Handoff — 60-Second Install (or Upgrade from `v1` / `v2`)
+## Beta Testing Handoff — 60-Second Install (or Upgrade from `v1` / `v2` / `v3`)
 
-Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v3_ServerBundle.zip`.
-**No manual edits** to `[xVoting.xVotingHandler]`, `MapVoteHistory*.ini`, or server startup commands are required—`SHMapVote_v3.SHMapVoteServerActor` hooks stock `xVoting` automatically on every map and gametype. (Upgrading from `v1`/`v2` removes legacy package references automatically and migrates `SHMapVote.ini` and `SHMapRatings.ini` with backups. Players keep `SHMapPack_Bow_v2` cached and only download the small `SHMapVote_v3` update.)
+Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v4_ServerBundle.zip`.
+**No manual edits** to `[xVoting.xVotingHandler]`, `MapVoteHistory*.ini`, or server startup commands are required—`SHMapVote_v4.SHMapVoteServerActor` hooks stock `xVoting` automatically on every map and gametype. (Upgrading from `v1`/`v2`/`v3` removes legacy package references automatically and migrates `SHMapVote.ini` and `SHMapRatings.ini` with backups. Players keep `SHMapPack_Bow_v2` cached and only download the small `SHMapVote_v4` update.)
 
 ### Windows Server
-1. Unzip `SHMapVote_v3_ServerBundle.zip` anywhere.
+1. Unzip `SHMapVote_v4_ServerBundle.zip` anywhere.
 2. Double-click **`install.bat`** (or run in PowerShell):
    ```powershell
    .\install.ps1 -ServerDir "C:\Path\To\UT2004" -RedirectDir "C:\Path\To\Redirect"
    ```
    *(If you omit `-RedirectDir`, it installs all server files, backs up `UT2004.ini`, updates `[Engine.GameEngine]`, and prints the 3 `.uz2` files to upload.)*
-3. Upload the files in **`Redirect\`** (`SHMapPackBase.u.uz2`, `SHMapVote_v3.u.uz2`, `SHMapPack_Bow_v2.u.uz2`) to your HTTP redirect (if not using `-RedirectDir`), and **restart the server**.
+3. Upload the files in **`Redirect\`** (`SHMapPackBase.u.uz2`, `SHMapVote_v4.u.uz2`, `SHMapPack_Bow_v2.u.uz2`) to your HTTP redirect (if not using `-RedirectDir`), and **restart the server**.
 
 ### Linux Server
-1. Unzip `SHMapVote_v3_ServerBundle.zip` and `cd` into the extracted folder.
+1. Unzip `SHMapVote_v4_ServerBundle.zip` and `cd` into the extracted folder.
 2. Run:
    ```bash
    chmod +x install.sh
@@ -38,7 +38,7 @@ Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v3_
   - Votes are deduplicated per map by `PlayerIDHash` (players can flip between Up and Down without inflating `UniqueRaters`).
   - By default, community scores are **hidden** from players and there is **no** "Top Rated" sort option, keeping map voting unbiased.
 - **Optional: show like/dislike totals to players (off by default):**
-  - With the server stopped, set `bShowRatingTotals=True` under `[SHMapVote_v3.MutSHMapVote]` in `System/SHMapVote.ini` (the mutator adds the line, set to `False`, on its first map).
+  - With the server stopped, set `bShowRatingTotals=True` under `[SHMapVote_v4.MutSHMapVote]` in `System/SHMapVote.ini` (the mutator adds the line, set to `False`, on its first map).
   - Players then see each map's likes and dislikes: `Likes` / `Dislikes` columns after `Votes` in the vote window's List view (click a heading to sort), thumb counts on the map cards, a `Sort: Likes` option, and the counts on the selected-map line. Totals update for everyone when someone rates a map.
   - With `False`, the server never sends the totals to players.
 - **Persistence & CSV Export:**
@@ -71,13 +71,13 @@ Restart the server afterward and everything reverts cleanly to stock `xVoting` (
 ---
 
 ## Manual Install (If You Prefer Editing by Hand)
-1. Copy `System\SHMapPackBase.u`, `System\SHMapVote_v3.u`, `System\SHMapVote_v3.ucl`, `System\SHMapPack_Bow_v2.u`, and `System\SHMapVote.ini` to `<UT2004>/System/`.
-2. Upload `Redirect\SHMapPackBase.u.uz2`, `Redirect\SHMapVote_v3.u.uz2`, and `Redirect\SHMapPack_Bow_v2.u.uz2` to your HTTP redirect.
-3. Add these 4 lines under `[Engine.GameEngine]` in `System/UT2004.ini` (and remove any `v1`/`v2` lines):
+1. Copy `System\SHMapPackBase.u`, `System\SHMapVote_v4.u`, `System\SHMapVote_v4.ucl`, `System\SHMapPack_Bow_v2.u`, and `System\SHMapVote.ini` to `<UT2004>/System/`.
+2. Upload `Redirect\SHMapPackBase.u.uz2`, `Redirect\SHMapVote_v4.u.uz2`, and `Redirect\SHMapPack_Bow_v2.u.uz2` to your HTTP redirect.
+3. Add these 4 lines under `[Engine.GameEngine]` in `System/UT2004.ini` (and remove any `v1`/`v2`/`v3` lines):
    ```ini
-   ServerActors=SHMapVote_v3.SHMapVoteServerActor
+   ServerActors=SHMapVote_v4.SHMapVoteServerActor
    ServerPackages=SHMapPackBase
-   ServerPackages=SHMapVote_v3
+   ServerPackages=SHMapVote_v4
    ServerPackages=SHMapPack_Bow_v2
    ```
 4. Restart the server.

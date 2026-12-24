@@ -223,7 +223,7 @@ def main():
     args = parser.parse_args()
 
     if args.ui_tex_only:
-        ui_dir = args.output_root / "SHMapVote_v3" / "Textures"
+        ui_dir = args.output_root / "SHMapVote_v4" / "Textures"
         make_ui_textures(ui_dir, args.tile_width, args.tile_height)
         print(json.dumps({"ui_tex_dir": str(ui_dir), "status": "ok"}, indent=2))
         return
@@ -237,7 +237,7 @@ def main():
         entries = load_entries_from_dir(args.images_dir)
 
     if not args.skip_ui_tex:
-        make_ui_textures(args.output_root / "SHMapVote_v3" / "Textures", args.tile_width, args.tile_height)
+        make_ui_textures(args.output_root / "SHMapVote_v4" / "Textures", args.tile_width, args.tile_height)
 
     summary = build_pack(
         entries=entries,

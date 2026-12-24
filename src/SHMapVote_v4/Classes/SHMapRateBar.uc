@@ -81,7 +81,7 @@ function DrawSolidRect(Canvas C, float X, float Y, float W, float H, byte R, byt
         return;
     C.SetDrawColor(R, G, B, A);
     C.SetPos(X, Y);
-    C.DrawTileClipped(Texture'SHMapVote_v3.UI.WhiteTex', W, H, 0, 0, 8, 8);
+    C.DrawTileClipped(Texture'SHMapVote_v4.UI.WhiteTex', W, H, 0, 0, 8, 8);
 }
 
 function DrawOutline(Canvas C, float X, float Y, float W, float H, float Thick, byte R, byte G, byte B, byte A)

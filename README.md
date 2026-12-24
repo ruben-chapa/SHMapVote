@@ -1,4 +1,4 @@
-# SHMapVote (`SHMapVote_v3`)
+# SHMapVote (`SHMapVote_v4`)
 
 A drop-in visual thumbnail card-grid map picker, live search upgrade, and zero-bias in-game Thumbs Up/Down map rating banner for Unreal Tournament 2004's stock `xVoting` menu.
 
@@ -11,16 +11,16 @@ A drop-in visual thumbnail card-grid map picker, live search upgrade, and zero-b
 - **Prominent In-Game Map Ratings (Zero-Bias):** Full-width `RATE CURRENT MAP` banner in the vote screen with custom Thumbs Up / Thumbs Down icon buttons (`LIKE` / `DISLIKE`, lighting up emerald `LIKED` / crimson `DISLIKED`) and a mini current-map preview thumbnail when available — plus `!like` / `!dislike` in chat and `mutate like` / `mutate dislike` console commands. Deduplicated per player via `PlayerIDHash`, saved in `System/SHMapRatings.ini`, and exported to CSV (`UserLogs/MapRatings_csv.txt`) on map travel or admin `mutate exportratings`. By default, aggregate scores stay hidden from players so ratings never bias map votes.
 - **Optional Like/Dislike Totals (Off by Default):** With `bShowRatingTotals=True` in `System/SHMapVote.ini`, players see each map's likes and dislikes: sortable `Likes` / `Dislikes` columns after `Votes` in List view, thumb counts on the cards, a `Sort: Likes` option, and the counts on the selected-map line, updated as players rate. With the default `False`, the server never sends the totals to players.
 - **Rate Any Map in the List:** Clicking a map card or list row points the rating banner at that map (`RATE MAP:`), so players can rate maps other than the current one; a double-click (or `Enter` / Submit) still votes for it. With nothing selected, or the current map selected, the banner rates the current map, and `!like` / `!dislike` always do.
-- **Zero `xVoting` Config Migration:** Hooks stock `xVoting` automatically via `ServerActors=SHMapVote_v3.SHMapVoteServerActor` — no changes to `[xVoting.xVotingHandler]`, `MapVoteHistory*.ini`, or startup URLs.
+- **Zero `xVoting` Config Migration:** Hooks stock `xVoting` automatically via `ServerActors=SHMapVote_v4.SHMapVoteServerActor` — no changes to `[xVoting.xVotingHandler]`, `MapVoteHistory*.ini`, or startup URLs.
 - **v3374 + v3369 Compatible:** Works on both OldUnreal v3374 and classic v3369 clients and servers, with aspect-ratio protection for ultrawide monitors.
-- **Future-Proof Modular Packages:** `SHMapPackBase.u` (~1 KB) + `SHMapPack_Bow_v2.u` (~12 MB `.uz2` for 273 maps) stay untouched across future `SHMapVote_v3+` code updates (~55 KB `.uz2`).
+- **Future-Proof Modular Packages:** `SHMapPackBase.u` (~1 KB) + `SHMapPack_Bow_v2.u` (~12 MB `.uz2` for 273 maps) stay untouched across future `SHMapVote_v4+` code updates (~85 KB `.uz2`).
 
 ---
 
 ## Server Admins: Download & Install (Beta Testing)
-1. Download **`SHMapVote_v3_ServerBundle.zip`** from the [Releases](https://github.com/ruben-chapa/SHMapVote/releases) page.
+1. Download **`SHMapVote_v4_ServerBundle.zip`** from the [Releases](https://github.com/ruben-chapa/SHMapVote/releases) page.
 2. Follow the 60-second Windows (`install.bat` / `install.ps1`) or Linux (`install.sh`) steps in [docs/README_ADMIN.md](docs/README_ADMIN.md).
-3. Includes automatic upgrade from `v1`/`v2` (migrating `SHMapVote.ini` and `SHMapRatings.ini` automatically), 1-command rollback (`-Uninstall` / `--uninstall`), and timestamped INI backups.
+3. Includes automatic upgrade from `v1`/`v2`/`v3` (migrating `SHMapVote.ini` and `SHMapRatings.ini` automatically), 1-command rollback (`-Uninstall` / `--uninstall`), and timestamped INI backups.
 
 ---
 
@@ -37,7 +37,7 @@ A drop-in visual thumbnail card-grid map picker, live search upgrade, and zero-b
 
 ## Repository Layout
 - `src/SHMapPackBase/Classes/` — Permanent base preview pack class (`SHMapPreviewPack`)
-- `src/SHMapVote_v3/Classes/` — UnrealScript source (`MutSHMapVote`, `SHMapRatingsStore`, `SHMapVoteBroadcastHandler`, `SHMapVoteServerActor`, `SHMapVoteClientHook`, `SHMapVoteClientPrefs`, `SHMapVoteMapList`, `SHMapVoteMapListBox`, `SHMapVoteRatingsMapList`, `SHMapInfoPage`, `SHActiveVotesBar`, `SHMapVotingPage`, `SHMapCardGrid`, `SHMapRateBar`, `SHSearchEditBox`, `SHTestMapListLoader`)
+- `src/SHMapVote_v4/Classes/` — UnrealScript source (`MutSHMapVote`, `SHMapRatingsStore`, `SHMapVoteBroadcastHandler`, `SHMapVoteServerActor`, `SHMapVoteClientHook`, `SHMapVoteClientPrefs`, `SHMapVoteMapList`, `SHMapVoteMapListBox`, `SHMapVoteRatingsMapList`, `SHMapInfoPage`, `SHActiveVotesBar`, `SHMapVotingPage`, `SHMapCardGrid`, `SHMapRateBar`, `SHSearchEditBox`, `SHTestMapListLoader`)
 - `installer/` — Automated server installers (`install.bat`, `install.ps1`, `install.sh`, `SHMapVote.ini`)
 - `tools/` — Thumbnail atlas builder (`build_pack.py`), `.ut2`/`.uz2` screenshot extractor (`ue2_extract.py`), 1-click add-on packager (`add_maps.py`), and local test helpers
 - `docs/README_ADMIN.md` — Server admin setup, ratings & CSV export reference, rollback, and add-on pack guide

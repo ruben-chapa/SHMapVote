@@ -13,7 +13,7 @@ python tools\verify_live.py
 
 ### Pass 1 — Default Mode (`bShowRatingTotals=False`)
 - Launches a local dedicated server (`CTF-Chrome`, 274 maps) and `1920x1080` windowed client (`SpectatorOnly=0`).
-- Verifies `SHMapVote_v3` hooks `MapVotingMenu` with zero `Accessed None`, `Failed`, or `SHMapVote` errors/warnings in the client log.
+- Verifies `SHMapVote_v4` hooks `MapVotingMenu` with zero `Accessed None`, `Failed`, or `SHMapVote` errors/warnings in the client log.
 - Likes `CTF-(1on1-Hourglass)` and dislikes `CTF-(2K4)BoomBoomBridge` via the `RATE MAP:` banner -> captures `qa_01_cards_badges.png` (verifies gold/crimson borders, bottom-right thumb badges, `ACTIVE VOTES:` bar, clean `Mode:` dropdown).
 - Switches to **`Filter: Liked`** -> captures `qa_02_filter_liked.png` (only `CTF-(1on1-Hourglass)` shown, `1/274 maps`).
 - Switches to **`Filter: Unrated`** -> types `"Hourglass"` (confirms rated map is excluded, `0/274`), clears search -> captures `qa_03_filter_unrated.png`.
@@ -36,7 +36,7 @@ python tools\verify_live.py
 
 Run this once on Silly Hats after uploading the `.uz2` redirect file and restarting the server:
 
-- [ ] **Redirect / Download Check:** A player who already joined during `beta.3` only downloads the small `SHMapVote_v3.u.uz2` (~85 KB) and does **not** re-download the 12 MB `SHMapPack_Bow_v2.u.uz2`.
+- [ ] **Redirect / Download Check:** A player who already joined during `beta.3` only downloads the small `SHMapVote_v4.u.uz2` (~85 KB) and does **not** re-download the 12 MB `SHMapPack_Bow_v2.u.uz2`.
 - [ ] **Upgrade Integrity:** Existing `System/SHMapVote.ini` settings (custom `PreviewPacks=`, `bShowRatingTotals=`) and `System/SHMapRatings.ini` player ratings carried over cleanly.
 - [ ] **Populated `ACTIVE VOTES:` Bar (Requires 2+ Players):**
   - Player A votes for Map 1 -> both players see Map 1's chip (blue border for Player B, emerald border for Player A) with count `1`.

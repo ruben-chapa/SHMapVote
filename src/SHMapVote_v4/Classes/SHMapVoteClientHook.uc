@@ -121,12 +121,12 @@ simulated function ApplyClientHook(GUIController GC)
     OrigMapVotingMenu = GC.MapVotingMenu;
     OrigCustomMapVotingMenu = GC.GetPropertyText("CustomMapVotingMenu");
 
-    GC.MapVotingMenu = "SHMapVote_v3.SHMapVotingPage";
+    GC.MapVotingMenu = "SHMapVote_v4.SHMapVotingPage";
     if ( OrigCustomMapVotingMenu != "" )
-        GC.SetPropertyText("CustomMapVotingMenu", "SHMapVote_v3.SHMapVotingPage");
+        GC.SetPropertyText("CustomMapVotingMenu", "SHMapVote_v4.SHMapVotingPage");
 
     bHooked = True;
-    Log("SHMapVote: hooked MapVotingMenu -> SHMapVote_v3.SHMapVotingPage", 'SHMapVote');
+    Log("SHMapVote: hooked MapVotingMenu -> SHMapVote_v4.SHMapVotingPage", 'SHMapVote');
 }
 
 // Server only: copy this player's map vote from xVoting, so the vote window can
@@ -392,7 +392,7 @@ simulated function ClientOpenSHVote()
     }
     else if ( GC.FindMenuByClass(class'SHMapVotingPage') == None )
     {
-        GC.OpenMenu("SHMapVote_v3.SHMapVotingPage");
+        GC.OpenMenu("SHMapVote_v4.SHMapVotingPage");
     }
 }
 

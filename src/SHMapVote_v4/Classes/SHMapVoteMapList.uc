@@ -168,12 +168,12 @@ function DrawItem(Canvas Canvas, int i, float X, float Y, float W, float H, bool
                     IconAlpha = 150;
                 if ( MyVote == 1 )
                 {
-                    IconTex = Texture'SHMapVote_v3.UI.ThumbUpTex';
+                    IconTex = Texture'SHMapVote_v4.UI.ThumbUpTex';
                     Canvas.SetDrawColor(74, 222, 128, IconAlpha);
                 }
                 else
                 {
-                    IconTex = Texture'SHMapVote_v3.UI.ThumbDownTex';
+                    IconTex = Texture'SHMapVote_v4.UI.ThumbDownTex';
                     Canvas.SetDrawColor(248, 113, 113, IconAlpha);
                 }
                 IconSize = FClamp(H - 4.0, 10.0, 15.0);
