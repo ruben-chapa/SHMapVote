@@ -41,8 +41,8 @@ function Free()
 
     for ( i = 0; i < ListArray.Length; i++ )
     {
-        if ( SHMapVoteRatingsMapList(ListArray[i]) != None )
-            SHMapVoteRatingsMapList(ListArray[i]).Hook = None;
+        if ( SHMapVoteMapList(ListArray[i]) != None )
+            SHMapVoteMapList(ListArray[i]).Hook = None;
     }
     Super.Free();
 }

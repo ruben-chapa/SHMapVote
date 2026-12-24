@@ -6,16 +6,6 @@
 // by it.
 class SHMapVoteRatingsMapList extends SHMapVoteMapList;
 
-var SHMapVoteClientHook Hook;
-
-function SHMapVoteClientHook GetHook()
-{
-    // No Controller (so no PlayerOwner) until the list box shows this list
-    if ( Hook == None && Controller != None )
-        Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
-    return Hook;
-}
-
 function int MapUps(int MapIndex)
 {
     if ( GetHook() != None )
@@ -51,12 +41,6 @@ function string SortText(int MapIndex, int Column)
         case 5: return Right("000000" $ (999999 - MapDowns(MapIndex)), 6) $ Right("000000" $ MapUps(MapIndex), 6);
     }
     return Super.SortText(MapIndex, Column);
-}
-
-function Free()
-{
-    Hook = None;
-    Super.Free();
 }
 
 defaultproperties

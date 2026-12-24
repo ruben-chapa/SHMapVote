@@ -5,6 +5,34 @@
 class SHMapVoteMapList extends MapVoteMultiColumnList;
 
 var int GameConfigIndex; // the game type this list shows; votes count per game type
+var SHMapVoteClientHook Hook;
+
+function SHMapVoteClientHook GetHook()
+{
+    // No Controller (so no PlayerOwner) until the list box shows this list
+    if ( Hook == None && Controller != None )
+        Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
+    return Hook;
+}
+
+function int GetMyVote(int MapIndex)
+{
+    local int V;
+
+    if ( GetHook() == None )
+        return 0;
+    V = Hook.GetMyMapVote(MapIndex);
+    if ( V == 0 && VRI != None && MapIndex >= 0 && MapIndex < VRI.MapList.Length
+      && VRI.MapList[MapIndex].MapName ~= Hook.CurrentMapName )
+        return Hook.MyCurrentMapVote;
+    return V;
+}
+
+function Free()
+{
+    Hook = None;
+    Super.Free();
+}
 
 function LoadList(VotingReplicationInfo LoadVRI, int GameTypeIndex)
 {
@@ -85,10 +113,13 @@ function string SortText(int MapIndex, int Column)
 // xVoting's DrawItem, drawing every column through CellText.
 function DrawItem(Canvas Canvas, int i, float X, float Y, float W, float H, bool bSelected, bool bPending)
 {
-    local float CellLeft, CellWidth;
+    local float CellLeft, CellWidth, IconSize;
     local eMenuState MState;
     local GUIStyles DrawStyle;
-    local int MapIndex, Column;
+    local int MapIndex, Column, MyVote;
+    local byte OldStyle, IconAlpha;
+    local color OldColor;
+    local Texture IconTex;
 
     if ( VRI == None )
         return;
@@ -122,7 +153,39 @@ function DrawItem(Canvas Canvas, int i, float X, float Y, float W, float H, bool
     for ( Column = 0; Column < ColumnHeadings.Length; Column++ )
     {
         GetCellLeftWidth(Column, CellLeft, CellWidth);
-        DrawStyle.DrawText(Canvas, MState, CellLeft, Y, CellWidth, H, TXTA_Left, CellText(MapIndex, Column), FontScale);
+        if ( Column == 0 )
+        {
+            // Reserve a clean 20px left gutter for personal Liked / Disliked thumb icons
+            MyVote = GetMyVote(MapIndex);
+            if ( MyVote == 1 || MyVote == -1 )
+            {
+                OldStyle = Canvas.Style;
+                OldColor = Canvas.DrawColor;
+                Canvas.Style = 5; // STY_Alpha
+                if ( VRI.MapList[MapIndex].bEnabled )
+                    IconAlpha = 255;
+                else
+                    IconAlpha = 150;
+                if ( MyVote == 1 )
+                {
+                    IconTex = Texture'SHMapVote_v3.UI.ThumbUpTex';
+                    Canvas.SetDrawColor(74, 222, 128, IconAlpha);
+                }
+                else
+                {
+                    IconTex = Texture'SHMapVote_v3.UI.ThumbDownTex';
+                    Canvas.SetDrawColor(248, 113, 113, IconAlpha);
+                }
+                IconSize = FClamp(H - 4.0, 10.0, 15.0);
+                Canvas.SetPos(CellLeft + 2.0, Y + (H - IconSize) * 0.5);
+                Canvas.DrawTileClipped(IconTex, IconSize, IconSize, 0, 0, IconTex.USize, IconTex.VSize);
+                Canvas.Style = OldStyle;
+                Canvas.DrawColor = OldColor;
+            }
+            DrawStyle.DrawText(Canvas, MState, CellLeft + 20.0, Y, FMax(8.0, CellWidth - 20.0), H, TXTA_Left, CellText(MapIndex, Column), FontScale);
+        }
+        else
+            DrawStyle.DrawText(Canvas, MState, CellLeft, Y, CellWidth, H, TXTA_Left, CellText(MapIndex, Column), FontScale);
     }
 }
 

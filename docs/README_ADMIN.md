@@ -32,6 +32,8 @@ Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v3_
   - **Console commands:** `mutate like` or `mutate dislike`.
   - **1-Click Rating Banner:** Full-width `RATE CURRENT MAP` banner in the Map Voting window with custom Thumbs Up / Thumbs Down icon buttons (`LIKE` / `DISLIKE`, turning solid green `LIKED` or red `DISLIKED`) plus a mini preview thumbnail of the current map when available.
   - **Any map in the vote window:** clicking a map card or list row points the banner at that map (`RATE MAP:`), so players can rate any map in the list. A double-click, Enter or Submit still votes for it as the next map. Chat and console commands always rate the current map.
+  - **Personal markers & filter:** Maps a player personally rated show a bottom-right thumb badge + subtle border (gold for Liked, muted crimson for Disliked) in Cards view and inline thumb icons in List view, plus a toolbar **`Filter: All / Liked / Unrated`** button.
+  - **Active Votes bar:** Nominated maps across all gametypes appear as clickable chips at the top (`ACTIVE VOTES:`); double-click any chip to vote for that same map/gametype.
 - **Anti-spam & zero bias:**
   - Votes are deduplicated per map by `PlayerIDHash` (players can flip between Up and Down without inflating `UniqueRaters`).
   - By default, community scores are **hidden** from players and there is **no** "Top Rated" sort option, keeping map voting unbiased.
