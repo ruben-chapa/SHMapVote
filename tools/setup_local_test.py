@@ -110,6 +110,20 @@ def update_section_kv(ini_text: str, section_header: str, updates: dict[str, str
     return "\r\n".join(out) + "\r\n"
 
 
+def drop_section_lines(ini_text: str, section_header: str, prefixes: tuple[str, ...]) -> str:
+    """Remove the lines of one section that start with any of prefixes (lowercase)."""
+    out = []
+    in_section = False
+    for line in ini_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            in_section = stripped.lower() == section_header.lower()
+        elif in_section and stripped.lower().startswith(prefixes):
+            continue
+        out.append(line)
+    return "\r\n".join(out) + "\r\n"
+
+
 def main():
     base_ini_path = SYS / "UT2004.ini"
     base_text = base_ini_path.read_text(encoding="latin1")
@@ -136,15 +150,20 @@ def main():
             "DoLANBroadcast": "False",
         },
     )
+    # Only the ServerActors line: SHMapVoteServerActor puts SHMapPackBase, its own
+    # package and the PreviewPacks packages on the download list itself, so drop
+    # any SHMapVote lines the base UT2004.ini has to test that.
+    srv_text = drop_section_lines(
+        srv_text,
+        "[Engine.GameEngine]",
+        ("serveractors=shmapvote_v", "serverpackages=shmapvote_v", "serverpackages=shmappack"),
+    )
     srv_text = update_section_kv(
         srv_text,
         "[Engine.GameEngine]",
         {},
         append_lines=[
             "ServerActors=SHMapVote_v4.SHMapVoteServerActor",
-            "ServerPackages=SHMapPackBase",
-            "ServerPackages=SHMapVote_v4",
-            "ServerPackages=SHMapPack_Bow_v2",
         ],
     )
     srv_text = replace_section(
@@ -182,8 +201,8 @@ def main():
     ]
     srv_text = replace_section(srv_text, "[SHMapVote_v4.SHTestMapListLoader]", test_maps)
 
-    assert "ServerPackages=SHMapVote_v4" in srv_text, "Missing ServerPackages=SHMapVote_v4"
-    assert "ServerPackages=SHMapPack_Bow_v2" in srv_text, "Missing ServerPackages=SHMapPack_Bow_v2"
+    assert "ServerActors=SHMapVote_v4.SHMapVoteServerActor" in srv_text, "Missing ServerActors=SHMapVote_v4.SHMapVoteServerActor"
+    assert "serverpackages=shmap" not in srv_text.lower(), "Test server INI still has SHMap ServerPackages lines"
 
     srv_ini_path = SYS / "SHMapVote_TestServer.ini"
     srv_ini_path.write_text(srv_text, encoding="latin1")

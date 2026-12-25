@@ -20,8 +20,9 @@ python tools\verify_live.py
 - Cycles **`Sort`** to **`Sort: Votes`**, closes and reopens the vote window via `F11` (`mutate shmapvote`) -> captures `qa_03b_sort_votes_persisted.png` (confirms `Sort: Votes` persisted in `User.ini`).
 - Switches to **`List`** view -> captures `qa_04_list_icons.png` (verifies inline green Thumbs Up & coral Thumbs Down icons in the `20px` left gutter).
 - Types `!dislike` in chat -> verifies `SHMapVoteBroadcastHandler` intercepts it on `CTF-Chrome` (not the selected map).
+- Asserts the server log shows `SHMapVote: asked the engine to add to the download list: SHMapPackBase, SHMapVote_v4, SHMapPack_Bow_v2` (the test server INI has no `ServerPackages=` lines for them).
 - Switches back to `Cards`, double-clicks `CTF-(1on1-Hourglass)` -> asserts map travel triggers `ServerTraveling` and writes:
-  - `System\SHMapRatings.ini` with all 3 maps (only `CTF-Chrome` has `TimesPlayed=1` and `LastPlayed` populated).
+  - `System\SHMapRatings.ini` with all 3 maps under `[Ratings SHMapRatingsStore]` (only `CTF-Chrome` has `TimesPlayed=1` and `LastPlayed` populated).
   - `UserLogs\MapRatings_csv.txt` matching exact CSV header and 3 rows.
 
 ### Pass 2 — Community Totals Mode (`bShowRatingTotals=True`)
@@ -37,7 +38,9 @@ python tools\verify_live.py
 Run this once on Silly Hats after uploading the `.uz2` redirect file and restarting the server:
 
 - [ ] **Redirect / Download Check:** A player who already joined during `beta.3` only downloads the small `SHMapVote_v4.u.uz2` (~85 KB) and does **not** re-download the 12 MB `SHMapPack_Bow_v2.u.uz2`.
-- [ ] **Upgrade Integrity:** Existing `System/SHMapVote.ini` settings (custom `PreviewPacks=`, `bShowRatingTotals=`) and `System/SHMapRatings.ini` player ratings carried over cleanly.
+- [ ] **Upgrade Integrity:** Existing `System/SHMapVote.ini` settings (custom `PreviewPacks=`, `bShowRatingTotals=`) and `System/SHMapRatings.ini` player ratings carried over cleanly into `[Settings SHMapVoteSettings]` and `[Ratings SHMapRatingsStore]` (no `SHMapVote: no ratings in [Ratings SHMapRatingsStore]` line in the server log).
+- [ ] **Download List Without `ServerPackages`:** `[Engine.GameEngine]` in `UT2004.ini` has exactly one `ServerActors=SHMapVote_v4.SHMapVoteServerActor` line and no `ServerPackages=SHMapVote_v*` lines (older `ServerPackages=SHMapPackBase` / `ServerPackages=SHMapPack_Bow_v2` lines may remain and are harmless), and a player without the packages downloads all three and sees the map pictures.
+- [ ] **Download List Log Line:** The server log shows `SHMapVote: asked the engine to add to the download list: SHMapPackBase, SHMapVote_v4, SHMapPack_Bow_v2` (followed by any add-on packs named in `PreviewPacks=`).
 - [ ] **Populated `ACTIVE VOTES:` Bar (Requires 2+ Players):**
   - Player A votes for Map 1 -> both players see Map 1's chip (blue border for Player B, emerald border for Player A) with count `1`.
   - Player B votes for Map 2 in a **different gametype** -> both players see both chips sorted highest-first, with the gametype name appended on the cross-gametype chip.
