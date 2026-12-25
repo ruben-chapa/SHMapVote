@@ -19,6 +19,7 @@ var int HoveredChip;
 var int LastClickMap;
 var int LastClickGame;
 var float LastClickTime;
+var float LastClickMouseX, LastClickMouseY; // Where the mouse was at the last chip click
 var float LastActivateTime;
 
 delegate OnChipSelected(int MapIdx, int GameIdx);
@@ -113,6 +114,33 @@ function int HitTestChip(float MX, float MY)
 function bool JustActivated(float Now)
 {
     return (Now - LastActivateTime) >= 0.0 && (Now - LastActivateTime) <= 0.25;
+}
+
+// True if this click is the second click of a double-click on the last clicked
+// chip: soon after it, with the mouse (almost) where it was. A first click on
+// another gametype's chip switches the Mode, which relabels and moves the
+// chips, so the chip under the mouse now may not be the one double-clicked.
+function bool IsSecondClickInPlace(float Now, float MaxDelay)
+{
+    return LastClickMap >= 0
+        && (Now - LastClickTime) >= 0.0 && (Now - LastClickTime) <= MaxDelay
+        && Abs(Controller.MouseX - LastClickMouseX) <= 4.0
+        && Abs(Controller.MouseY - LastClickMouseY) <= 4.0;
+}
+
+// Vote for the chip of the last click.
+function ActivateLastClickedChip(float Now)
+{
+    local int MapIdx, GameIdx;
+
+    MapIdx = LastClickMap;
+    GameIdx = LastClickGame;
+    LastClickMap = -1;
+    LastClickGame = -1;
+    LastClickTime = 0.0;
+    LastActivateTime = Now;
+    OnChipSelected(MapIdx, GameIdx);
+    OnChipDoubleClicked(MapIdx, GameIdx);
 }
 
 function bool InternalOnDraw(Canvas C)
@@ -431,6 +459,15 @@ function bool InternalOnClick(GUIComponent Sender)
     if ( Controller == None )
         return True;
 
+    // Second click of a double-click the controller didn't report as one (it
+    // wants the mouse perfectly still): vote for the chip of the first click
+    Now = PlayerOwner().Level.TimeSeconds;
+    if ( IsSecondClickInPlace(Now, 0.45) )
+    {
+        ActivateLastClickedChip(Now);
+        return True;
+    }
+
     Hit = HitTestChip(Controller.MouseX, Controller.MouseY);
     if ( Hit < 0 || Hit >= Chips.Length )
         return True;
@@ -438,14 +475,16 @@ function bool InternalOnClick(GUIComponent Sender)
     VC = Chips[Hit];
     if ( VC.bIsMore )
     {
+        LastClickMap = -1; // a double-click on "+N more" never votes
+        LastClickGame = -1;
         OnMoreClicked();
         return True;
     }
 
-    Now = PlayerOwner().Level.TimeSeconds;
     if ( JustActivated(Now) )
         return True;
 
+    // The mouse moved between the clicks: vote only if both hit the same chip
     if ( VC.MapIdx == LastClickMap && VC.GameIdx == LastClickGame && (Now - LastClickTime) >= 0.0 && (Now - LastClickTime) <= 0.45 )
     {
         LastClickMap = -1;
@@ -460,6 +499,8 @@ function bool InternalOnClick(GUIComponent Sender)
     LastClickMap = VC.MapIdx;
     LastClickGame = VC.GameIdx;
     LastClickTime = Now;
+    LastClickMouseX = Controller.MouseX;
+    LastClickMouseY = Controller.MouseY;
     OnChipSelected(VC.MapIdx, VC.GameIdx);
     return True;
 }
@@ -473,6 +514,17 @@ function bool InternalOnDblClick(GUIComponent Sender)
     if ( Controller == None )
         return True;
 
+    // Vote for the chip under the first click even if our first click moved the
+    // chips. The controller already timed the double-click (0.5 s of real time,
+    // 0.55 s of game time at the usual game speed); this only skips a first
+    // click left over from earlier.
+    Now = PlayerOwner().Level.TimeSeconds;
+    if ( IsSecondClickInPlace(Now, 0.6) )
+    {
+        ActivateLastClickedChip(Now);
+        return True;
+    }
+
     Hit = HitTestChip(Controller.MouseX, Controller.MouseY);
     if ( Hit < 0 || Hit >= Chips.Length )
         return True;
@@ -480,11 +532,12 @@ function bool InternalOnDblClick(GUIComponent Sender)
     VC = Chips[Hit];
     if ( VC.bIsMore )
     {
+        LastClickMap = -1; // a double-click on "+N more" never votes
+        LastClickGame = -1;
         OnMoreClicked();
         return True;
     }
 
-    Now = PlayerOwner().Level.TimeSeconds;
     if ( JustActivated(Now) )
         return True;
 
@@ -502,6 +555,8 @@ function bool InternalOnDblClick(GUIComponent Sender)
         LastClickMap = VC.MapIdx;
         LastClickGame = VC.GameIdx;
         LastClickTime = Now;
+        LastClickMouseX = Controller.MouseX;
+        LastClickMouseY = Controller.MouseY;
         OnChipSelected(VC.MapIdx, VC.GameIdx);
     }
     return True;

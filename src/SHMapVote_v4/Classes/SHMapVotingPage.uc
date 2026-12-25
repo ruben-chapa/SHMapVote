@@ -32,6 +32,7 @@ var int SeenRatingsSerial;
 var int RateMapIdx;          // map the rate bar rates (see UpdateRateUI); -1 = current map
 var string RatePreviewMap;   // map whose preview the rate bar shows
 var bool bRatePreviewSet;    // RatePreviewMap's preview was looked up
+var int KeepVisibleMap;      // map rated under a rating filter: stays listed until another map is picked; -1 = none
 
 function InitComponent(GUIController MyController, GUIComponent MyOwner)
 {
@@ -454,7 +455,12 @@ function SubmitRate(int VoteVal)
         }
     }
     if ( RatingFilterMode != 0 )
+    {
+        // The filter may now hide the rated map. Keep it listed and selected,
+        // or the next LIKE/DISLIKE click would rate the current map instead.
+        KeepVisibleMap = GetSelectedMap();
         ApplyFilterAndSort(True);
+    }
     else
         UpdateRateUI();
 }
@@ -472,12 +478,14 @@ function GameTypeChanged(GUIComponent Sender)
     if ( GameTypeIndex > -1 )
     {
         CurrentGameConfigIdx = GameTypeIndex;
+        KeepVisibleMap = -1;
         ApplyFilterAndSort();
     }
 }
 
 function SearchTextChanged(GUIComponent Sender)
 {
+    KeepVisibleMap = -1;
     ApplyFilterAndSort();
 }
 
@@ -542,6 +550,7 @@ function bool ClearSearchClicked(GUIComponent Sender)
 function bool FilterButtonClicked(GUIComponent Sender)
 {
     RatingFilterMode = (RatingFilterMode + 1) % 3;
+    KeepVisibleMap = -1;
     UpdateFilterCaption();
     ApplyFilterAndSort();
     return True;
@@ -785,6 +794,10 @@ function HandleScrollBarChanged(int NewPos)
 // takes a double-click or Enter (HandleCardDoubleClicked).
 function HandleGridSelectionChanged(int MapIndex)
 {
+    // Another map picked: the map kept listed after rating it may go now. -1 is
+    // not a pick (SyncTextList clears the list before it selects the map again).
+    if ( MapIndex >= 0 && MapIndex != KeepVisibleMap )
+        KeepVisibleMap = -1;
     UpdateSelectedInfo(MapIndex);
     UpdateRateUI();
 }
@@ -994,10 +1007,14 @@ function ApplyFilterAndSort(optional bool bKeepScroll)
                 continue;
         }
 
-        if ( RatingFilterMode == 1 && GetMyMapRating(RatingsHook, m) != 1 )
-            continue;
-        if ( RatingFilterMode == 2 && GetMyMapRating(RatingsHook, m) != 0 )
-            continue;
+        // The map just rated stays listed (see SubmitRate)
+        if ( m != KeepVisibleMap )
+        {
+            if ( RatingFilterMode == 1 && GetMyMapRating(RatingsHook, m) != 1 )
+                continue;
+            if ( RatingFilterMode == 2 && GetMyMapRating(RatingsHook, m) != 0 )
+                continue;
+        }
 
         g_MapGrid.VisibleMaps[g_MapGrid.VisibleMaps.Length] = m;
     }
@@ -1049,6 +1066,7 @@ function HandleActiveVoteSelected(int MapIdx, int GameIdx)
         {
             co_GameType.SetIndex(ComboIdx);
             CurrentGameConfigIdx = GameIdx;
+            KeepVisibleMap = -1;
             bNeedsRefilter = True;
         }
     }
@@ -1068,6 +1086,8 @@ function HandleActiveVoteSelected(int MapIdx, int GameIdx)
 
     if ( bListView )
         SyncTextList();
+    else
+        g_MapGrid.EnsureSelectedVisible(); // scroll to the card
     UpdateSelectedInfo(MapIdx);
     UpdateRateUI();
 }
@@ -1379,5 +1399,6 @@ defaultproperties
     MaxPageWidth=0.960000
     MaxPageHeight=0.960000
     RateMapIdx=-1
+    KeepVisibleMap=-1
     OnOpen=SHMapVotingPage.InternalOnOpen
 }

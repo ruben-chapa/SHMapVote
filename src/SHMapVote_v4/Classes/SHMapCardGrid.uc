@@ -843,8 +843,6 @@ function bool InternalOnKeyEvent(out byte Key, out byte State, float delta)
 
 function MoveSelection(int Delta)
 {
-    local int Row;
-
     if ( VisibleMaps.Length == 0 )
         return;
 
@@ -853,6 +851,18 @@ function MoveSelection(int Delta)
     else
         SelectedPos = Clamp(SelectedPos + Delta, 0, VisibleMaps.Length - 1);
 
+    EnsureSelectedVisible();
+    OnSelectionChanged(VisibleMaps[SelectedPos]);
+}
+
+// Scroll just enough to bring the selected card's row into view.
+function EnsureSelectedVisible()
+{
+    local int Row;
+
+    if ( SelectedPos < 0 || SelectedPos >= VisibleMaps.Length )
+        return;
+
     Row = SelectedPos / Max(1, NumCols);
     if ( Row < TopRow )
         TopRow = Row;
@@ -860,7 +870,6 @@ function MoveSelection(int Delta)
         TopRow = Row - Max(1, VisibleRows) + 1;
 
     SyncScrollBar();
-    OnSelectionChanged(VisibleMaps[SelectedPos]);
 }
 
 defaultproperties
