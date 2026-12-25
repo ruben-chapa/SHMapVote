@@ -35,6 +35,8 @@ var bool bRatePreviewSet;    // RatePreviewMap's preview was looked up
 
 function InitComponent(GUIController MyController, GUIComponent MyOwner)
 {
+    local SHMapVoteClientPrefs Prefs;
+
     Super.InitComponent(MyController, MyOwner);
 
     // Hide legacy center list and background images
@@ -104,12 +106,13 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     b_Cols.OnClick = ColsButtonClicked;
     b_View.OnClick = ViewButtonClicked;
 
-    bListView = class'SHMapVoteClientPrefs'.default.bListView;
+    Prefs = class'SHMapVoteClientPrefs'.static.Get();
+    bListView = Prefs.bListView;
     ApplyViewLayout();
 
     // The player's last Cards sort (List view's sort is kept by the list);
     // Sort: Likes only while the server shows the totals
-    SortMode = class'SHMapVoteClientPrefs'.default.CardSortMode;
+    SortMode = Prefs.CardSortMode;
     if ( SortMode < 0 || SortMode > 5 || (SortMode == 5 && !ShowRatingTotals()) )
         SortMode = 0;
     UpdateFilterCaption();
@@ -570,11 +573,14 @@ function UpdateFilterCaption()
 
 function bool SortButtonClicked(GUIComponent Sender)
 {
+    local SHMapVoteClientPrefs Prefs;
+
     SortMode = (SortMode + 1) % 6;
     if ( SortMode == 5 && !ShowRatingTotals() )
         SortMode = 0; // no Sort: Likes without the totals
-    class'SHMapVoteClientPrefs'.default.CardSortMode = SortMode;
-    class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
+    Prefs = class'SHMapVoteClientPrefs'.static.Get();
+    Prefs.CardSortMode = SortMode;
+    Prefs.SaveConfig();
     UpdateSortCaption();
     ApplyFilterAndSort();
     return True;
@@ -593,14 +599,16 @@ function bool ColsButtonClicked(GUIComponent Sender)
 function bool ViewButtonClicked(GUIComponent Sender)
 {
     local int MapIndex;
+    local SHMapVoteClientPrefs Prefs;
 
     // Carry the map picked in the view being left over to the new one:
     // ApplyFilterAndSort keeps the grid's selection and SyncTextList selects
     // the same map in the list.
     MapIndex = GetSelectedMap();
     bListView = !bListView;
-    class'SHMapVoteClientPrefs'.default.bListView = bListView;
-    class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
+    Prefs = class'SHMapVoteClientPrefs'.static.Get();
+    Prefs.bListView = bListView;
+    Prefs.SaveConfig();
     ApplyViewLayout();
     g_MapGrid.SetSelectedMapIndex(MapIndex);
     ApplyFilterAndSort();
@@ -1079,6 +1087,8 @@ function HandleActiveVoteDoubleClicked(int MapIdx, int GameIdx)
 
 function HandleActiveVotesMoreClicked()
 {
+    local SHMapVoteClientPrefs Prefs;
+
     if ( bListView )
     {
         if ( lb_MapListBox != None && lb_MapListBox.List != None )
@@ -1092,8 +1102,9 @@ function HandleActiveVotesMoreClicked()
     else
     {
         SortMode = 4;
-        class'SHMapVoteClientPrefs'.default.CardSortMode = SortMode;
-        class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
+        Prefs = class'SHMapVoteClientPrefs'.static.Get();
+        Prefs.CardSortMode = SortMode;
+        Prefs.SaveConfig();
         UpdateSortCaption();
         ApplyFilterAndSort();
     }

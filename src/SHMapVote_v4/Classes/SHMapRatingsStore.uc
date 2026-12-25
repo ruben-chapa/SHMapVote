@@ -1,5 +1,9 @@
+// Map ratings, in [Ratings SHMapRatingsStore] in System/SHMapRatings.ini. A
+// PerObjectConfig section has no package name in it, so the ratings carry over
+// when the code package gets a new name.
 class SHMapRatingsStore extends Object
-    config(SHMapRatings);
+    config(SHMapRatings)
+    PerObjectConfig;
 
 struct MapRating
 {
@@ -21,6 +25,24 @@ struct PlayerMapVote
 var config array<MapRating> Ratings;
 var config array<PlayerMapVote> PlayerVotes;
 var bool bDirty; // a rating changed since the last SaveConfig; MutSHMapVote saves it from its Timer
+var SHMapRatingsStore Instance; // the one store, see Get
+
+// The store, made once and shared: a second new() with the same name would
+// replace the object in place.
+static function SHMapRatingsStore Get()
+{
+    local SHMapRatingsStore S;
+
+    if ( default.Instance == None )
+    {
+        S = new(None, "Ratings") class'SHMapRatingsStore';
+        // Older versions named the section after the code package
+        if ( S.Ratings.Length == 0 && S.PlayerVotes.Length == 0 )
+            Log("no ratings in [Ratings SHMapRatingsStore] (SHMapRatings.ini). After a manual upgrade from v4 or older, rename the [SHMapVote_vN.SHMapRatingsStore] section to [Ratings SHMapRatingsStore] with the server stopped.", 'SHMapVote');
+        default.Instance = S;
+    }
+    return default.Instance;
+}
 
 function int FindMapIndex(string MapName)
 {

@@ -1,13 +1,9 @@
-class MutSHMapVote extends Mutator
-    config(SHMapVote);
+class MutSHMapVote extends Mutator;
 
-var config array<string> PreviewPacks;
-var config int DefaultColumns;
-var config bool bAutoFocusSearch;
-// Show players each map's like and dislike totals (List view columns, card
-// counts, Sort: Likes). Off by default, so ratings don't bias map votes; when
-// off, the server never sends the totals to players.
-var config bool bShowRatingTotals;
+// Copied from SHMapVoteSettings (System/SHMapVote.ini) at the start of each map
+var int DefaultColumns;
+var bool bAutoFocusSearch;
+var bool bShowRatingTotals;
 
 var string CachedPackCSV;
 var string CurrentMapName;
@@ -21,20 +17,22 @@ var array<int> RatingVoteIndex; // xVoting map index of each RatingsStore entry;
 
 function PostBeginPlay()
 {
+    local SHMapVoteSettings Settings;
+
     Super.PostBeginPlay();
 
-    if ( PreviewPacks.Length == 0 )
-        PreviewPacks[0] = "SHMapPack_Bow_v2.BowPreviewPack";
-
-    if ( DefaultColumns != 3 && DefaultColumns != 4 )
-        DefaultColumns = 3;
+    Settings = class'SHMapVoteSettings'.static.Get();
+    DefaultColumns = Settings.DefaultColumns;
+    bAutoFocusSearch = Settings.bAutoFocusSearch;
+    bShowRatingTotals = Settings.bShowRatingTotals;
 
     CachedPackCSV = BuildPackCSV();
-    SaveConfig();
+    // Writes the section with every setting on the first run, for admins to edit
+    Settings.SaveConfig();
 
     CurrentMapName = ResolveCurrentMapName();
     Log("SHMapVote: current map is" @ CurrentMapName, 'SHMapVote');
-    RatingsStore = new class'SHMapRatingsStore';
+    RatingsStore = class'SHMapRatingsStore'.static.Get();
 
     SetTimer(1.0, True);
     EnsureChatHandler();
@@ -171,16 +169,18 @@ function string FormatDate()
 
 function string BuildPackCSV()
 {
+    local SHMapVoteSettings Settings;
     local int i;
     local string S;
 
-    for ( i = 0; i < PreviewPacks.Length; i++ )
+    Settings = class'SHMapVoteSettings'.static.Get();
+    for ( i = 0; i < Settings.PreviewPacks.Length; i++ )
     {
-        if ( PreviewPacks[i] == "" )
+        if ( Settings.PreviewPacks[i] == "" )
             continue;
         if ( S != "" )
             S $= ",";
-        S $= PreviewPacks[i];
+        S $= Settings.PreviewPacks[i];
     }
     return S;
 }
@@ -552,10 +552,6 @@ function Mutate(string MutateString, PlayerController Sender)
 
 defaultproperties
 {
-    PreviewPacks(0)="SHMapPack_Bow_v2.BowPreviewPack"
-    DefaultColumns=3
-    bAutoFocusSearch=True
-    bShowRatingTotals=False
     FriendlyName="SH Visual Map Picker & Ratings"
     Description="Visual thumbnail card-grid map voting with live search and in-game Thumbs Up/Down map ratings."
 }

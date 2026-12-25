@@ -53,12 +53,14 @@ function LoadList(VotingReplicationInfo LoadVRI, int GameTypeIndex)
 function ApplySavedSort()
 {
     local int Column;
+    local SHMapVoteClientPrefs Prefs;
 
-    Column = class'SHMapVoteClientPrefs'.default.ListSortColumn;
+    Prefs = class'SHMapVoteClientPrefs'.static.Get();
+    Column = Prefs.ListSortColumn;
     if ( Column >= 0 && Column < ColumnHeadings.Length )
     {
         SortColumn = Column;
-        SortDescending = class'SHMapVoteClientPrefs'.default.bListSortDescending;
+        SortDescending = Prefs.bListSortDescending;
     }
     else
     {
@@ -202,6 +204,8 @@ function string GetSortString(int i)
 
 event OnSortChanged()
 {
+    local SHMapVoteClientPrefs Prefs;
+
     // A newly picked column always starts ascending (for Votes that is the
     // most votes first, see SortText); clicking it again reverses it.
     if ( SortColumn != PrevSortColumn )
@@ -209,9 +213,10 @@ event OnSortChanged()
     Super.OnSortChanged();
 
     // Keep the player's choice for the next time the window opens
-    class'SHMapVoteClientPrefs'.default.ListSortColumn = SortColumn;
-    class'SHMapVoteClientPrefs'.default.bListSortDescending = SortDescending;
-    class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
+    Prefs = class'SHMapVoteClientPrefs'.static.Get();
+    Prefs.ListSortColumn = SortColumn;
+    Prefs.bListSortDescending = SortDescending;
+    Prefs.SaveConfig();
 }
 
 defaultproperties
