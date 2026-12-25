@@ -47,7 +47,7 @@ event PreBeginPlay()
             Added $= ", ";
         Added $= Pkgs[i];
     }
-    Log("added to the download list: " $ Added, 'SHMapVote');
+    Log("asked the engine to add to the download list: " $ Added, 'SHMapVote');
 }
 
 event PostBeginPlay()

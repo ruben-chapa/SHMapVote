@@ -80,7 +80,7 @@ Stop the server first: a running server re-saves `SHMapVote.ini` and `SHMapRatin
    ```ini
    ServerActors=SHMapVote_v4.SHMapVoteServerActor
    ```
-   No `ServerPackages=` lines are needed: on every map the ServerActor puts `SHMapPackBase`, `SHMapVote_v4` and each package named in a `PreviewPacks=` line on the download list itself (the server log shows `SHMapVote: added to the download list: ...`).
+   No `ServerPackages=` lines are needed: on every map the ServerActor puts `SHMapPackBase`, `SHMapVote_v4` and each package named in a `PreviewPacks=` line on the download list itself (the server log shows `SHMapVote: asked the engine to add to the download list: ...`).
 4. Restart the server.
 
 ### Upgrading by Hand from `v4` or Older (Once)
@@ -91,7 +91,7 @@ Before this version, the settings and ratings sections were named after the code
 4. In `System/UT2004.ini`, replace the old `ServerActors=SHMapVote_vN.SHMapVoteServerActor` line with `ServerActors=SHMapVote_v4.SHMapVoteServerActor` and delete the `ServerPackages=SHMapVote_vN` line (from `v1`, also delete `ServerPackages=SHMapPack_Bow_v1`). The `ServerPackages=SHMapPackBase` and `ServerPackages=SHMapPack_Bow_v2` lines can stay; they are no longer needed.
 5. Copy only the new `.u` and `.ucl` files to `System/` and the `.uz2` files to your redirect (Manual Install steps 1 and 2 above); don't copy `SHMapVote.ini` over your existing one, or the settings you just moved are lost. Delete the old `SHMapVote_vN.u` and `SHMapVote_vN.ucl` (from `v1`, also `SHMapPack_Bow_v1.u`), and start the server.
 
-If the server log says `SHMapVote: no ratings in [Ratings SHMapRatingsStore] ...` although the server has ratings, step 3 was missed. Players' List/Cards and sort choices reset once with this version (they were saved under the old package name in each player's `User.ini`).
+If the server log says `SHMapVote: no ratings in [Ratings SHMapRatingsStore] ...` although the server has ratings, step 3 was missed. Stop the server, delete the `[Ratings SHMapRatingsStore]` section if the server has written one (it holds only ratings made since the upgrade), and then do step 3. Players' List/Cards and sort choices reset once with this version (they were saved under the old package name in each player's `User.ini`).
 
 ### Future Updates
 Each update still gets a new code package name (`SHMapVote_v5`, ...), so players with an old copy never see a package version mismatch. To update by hand: copy the new `.u` and `.ucl` to `System/` and the new `.uz2` to your redirect, change the one `ServerActors=` line to the new package name, and delete the old `.u` and `.ucl`. Settings, ratings and players' view and sort choices carry over.

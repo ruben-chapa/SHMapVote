@@ -38,7 +38,7 @@ static function SHMapRatingsStore Get()
         S = new(None, "Ratings") class'SHMapRatingsStore';
         // Older versions named the section after the code package
         if ( S.Ratings.Length == 0 && S.PlayerVotes.Length == 0 )
-            Log("no ratings in [Ratings SHMapRatingsStore] (SHMapRatings.ini). After a manual upgrade from v4 or older, rename the [SHMapVote_vN.SHMapRatingsStore] section to [Ratings SHMapRatingsStore] with the server stopped.", 'SHMapVote');
+            Log("no ratings in [Ratings SHMapRatingsStore] (SHMapRatings.ini). After a manual upgrade from v4 or older: stop the server, delete the [Ratings SHMapRatingsStore] section if the server has written one, then rename the [SHMapVote_vN.SHMapRatingsStore] section to [Ratings SHMapRatingsStore].", 'SHMapVote');
         default.Instance = S;
     }
     return default.Instance;

@@ -380,7 +380,7 @@ def main():
 
         print("\n=== DOWNLOAD LIST CHECK ===")
         srv_txt = SRV_LOG.read_text(encoding="latin1", errors="ignore")
-        assert f"added to the download list: SHMapPackBase, {PKG_NAME}, SHMapPack_Bow_v2" in srv_txt, \
+        assert f"asked the engine to add to the download list: SHMapPackBase, {PKG_NAME}, SHMapPack_Bow_v2" in srv_txt, \
             "SHMapVoteServerActor did not add its packages to the download list!"
 
         print("\n=== RATINGS INI CHECK ===")
