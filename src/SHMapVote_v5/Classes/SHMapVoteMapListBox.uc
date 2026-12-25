@@ -41,8 +41,8 @@ function Free()
 
     for ( i = 0; i < ListArray.Length; i++ )
     {
-        if ( SHMapVoteRatingsMapList(ListArray[i]) != None )
-            SHMapVoteRatingsMapList(ListArray[i]).Hook = None;
+        if ( SHMapVoteMapList(ListArray[i]) != None )
+            SHMapVoteMapList(ListArray[i]).Hook = None;
     }
     Super.Free();
 }
@@ -51,5 +51,5 @@ defaultproperties
 {
     // Right-click "View Screenshot and Description": xVoting's window, but
     // with the picture inside its frame (see SHMapInfoPage)
-    MapInfoPage="SHMapVote_v3.SHMapInfoPage"
+    MapInfoPage="SHMapVote_v5.SHMapInfoPage"
 }

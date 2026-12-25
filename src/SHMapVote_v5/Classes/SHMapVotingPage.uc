@@ -10,11 +10,13 @@ var automated GUILabel          l_Count;
 var automated SHMapCardGrid     g_MapGrid;
 var automated GUIVertScrollBar  sb_Grid;
 var automated GUILabel          l_SelectedInfo;
+var automated GUIButton         b_Filter;
 var automated GUIButton         b_View;
-var automated GUILabel          l_VoteSummary;
+var automated SHActiveVotesBar  av_ActiveVotes;
 
 var int CurrentGameConfigIdx;
 var int SortMode; // 0=A-Z, 1=Most Played, 2=Least Played, 3=Seq, 4=Votes, 5=Likes
+var int RatingFilterMode; // 0=All, 1=Liked, 2=Unrated
 var int TotalInGametype;
 var int LocalRatingVote;
 var int SeenMapVote, SeenGameVote; // Server-recorded vote last shown on the cards
@@ -30,9 +32,12 @@ var int SeenRatingsSerial;
 var int RateMapIdx;          // map the rate bar rates (see UpdateRateUI); -1 = current map
 var string RatePreviewMap;   // map whose preview the rate bar shows
 var bool bRatePreviewSet;    // RatePreviewMap's preview was looked up
+var int KeepVisibleMap;      // map rated under a rating filter: stays listed until another map is picked; -1 = none
 
 function InitComponent(GUIController MyController, GUIComponent MyOwner)
 {
+    local SHMapVoteClientPrefs Prefs;
+
     Super.InitComponent(MyController, MyOwner);
 
     // Hide legacy center list and background images
@@ -57,14 +62,15 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
         lb_VoteCountListBox.SetPosition(0.0, 0.0, 0.001, 0.001, False);
     }
 
-    // Toolbar gametype dropdown
+    // Toolbar gametype dropdown (final X/Width set by ApplyViewLayout / defaultproperties)
     if ( co_GameType != None )
     {
+        co_GameType.SetCaption("Mode:");
         co_GameType.WinLeft = 0.020000;
-        co_GameType.WinTop = 0.211000;
-        co_GameType.WinWidth = 0.300000;
+        co_GameType.WinTop = 0.157000;
+        co_GameType.WinWidth = 0.255000;
         co_GameType.WinHeight = 0.034000;
-        co_GameType.CaptionWidth = 0.380000;
+        co_GameType.CaptionWidth = 0.230000;
         co_GameType.bBoundToParent = True;
         co_GameType.bScaleToParent = True;
     }
@@ -80,7 +86,10 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
         f_Chat.bScaleToParent = True;
     }
 
-    // Hook grid + scrollbar + search + rating bar delegates
+    // Hook active votes bar + grid + scrollbar + search + rating bar delegates
+    av_ActiveVotes.OnChipSelected = HandleActiveVoteSelected;
+    av_ActiveVotes.OnChipDoubleClicked = HandleActiveVoteDoubleClicked;
+    av_ActiveVotes.OnMoreClicked = HandleActiveVotesMoreClicked;
     rb_RateBar.OnRateSelected = SubmitRate;
     g_MapGrid.MyScrollBar = sb_Grid;
     g_MapGrid.OnSelectionChanged = HandleGridSelectionChanged;
@@ -93,18 +102,21 @@ function InitComponent(GUIController MyController, GUIComponent MyOwner)
     eb_Search.OnWheelScroll = HandleSearchWheel;
 
     b_ClearSearch.OnClick = ClearSearchClicked;
+    b_Filter.OnClick = FilterButtonClicked;
     b_Sort.OnClick = SortButtonClicked;
     b_Cols.OnClick = ColsButtonClicked;
     b_View.OnClick = ViewButtonClicked;
 
-    bListView = class'SHMapVoteClientPrefs'.default.bListView;
+    Prefs = class'SHMapVoteClientPrefs'.static.Get();
+    bListView = Prefs.bListView;
     ApplyViewLayout();
 
     // The player's last Cards sort (List view's sort is kept by the list);
     // Sort: Likes only while the server shows the totals
-    SortMode = class'SHMapVoteClientPrefs'.default.CardSortMode;
+    SortMode = Prefs.CardSortMode;
     if ( SortMode < 0 || SortMode > 5 || (SortMode == 5 && !ShowRatingTotals()) )
         SortMode = 0;
+    UpdateFilterCaption();
     UpdateSortCaption();
     UpdateColsCaption();
     UpdateRateUI();
@@ -287,19 +299,22 @@ function SyncServerVote(SHMapVoteClientHook Hook)
     SeenMapVote = Hook.MyMapVote;
     SeenGameVote = Hook.MyGameVote;
     g_MapGrid.SetLocalVote(SeenMapVote, SeenGameVote);
+    if ( av_ActiveVotes != None )
+        av_ActiveVotes.SetLocalVote(SeenMapVote, SeenGameVote);
 }
 
-// New like/dislike totals arrived. Re-sort only when the order depends on them,
-// and keep the scroll position, so the list doesn't jump while someone browses it.
+// New like/dislike totals or personal ratings arrived. Re-filter/re-sort only
+// when the active view depends on them, preserving scroll position.
 function RatingsChanged()
 {
-    local int KeepTop;
-
-    if ( !bListView && SortMode == 5 )
+    if ( !bListView && (SortMode == 5 || RatingFilterMode != 0) )
     {
-        KeepTop = g_MapGrid.TopRow;
-        ApplyFilterAndSort();
-        g_MapGrid.SetTopRow(KeepTop);
+        ApplyFilterAndSort(True);
+        return;
+    }
+    if ( bListView && RatingFilterMode != 0 )
+    {
+        ApplyFilterAndSort(True);
         return;
     }
     if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None
@@ -307,6 +322,19 @@ function RatingsChanged()
         ResortTextList(); // sorted by Likes or Dislikes
     UpdateSelectedInfo(GetSelectedMap());
     UpdateRateUI(); // this player's own rating of the selected map may have changed
+}
+
+function int GetMyMapRating(SHMapVoteClientHook Hook, int MapIdx)
+{
+    local int V;
+
+    if ( Hook == None )
+        return 0;
+    V = Hook.GetMyMapVote(MapIdx);
+    if ( V == 0 && MVRI != None && MapIdx >= 0 && MapIdx < MVRI.MapList.Length
+      && MVRI.MapList[MapIdx].MapName ~= Hook.CurrentMapName )
+        return Hook.MyCurrentMapVote;
+    return V;
 }
 
 // Players see like/dislike totals only if the server admin turned on
@@ -397,6 +425,8 @@ function UpdateRateUI()
 function SubmitRate(int VoteVal)
 {
     local SHMapVoteClientHook Hook;
+    local int i;
+    local string CurMap;
 
     Hook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
     if ( Hook == None )
@@ -412,8 +442,30 @@ function SubmitRate(int VoteVal)
         Hook.ServerRateCurrentMap(VoteVal);
         LocalRatingVote = VoteVal;
         Hook.MyCurrentMapVote = VoteVal;
+        CurMap = Hook.CurrentMapName;
+        if ( CurMap == "" && PlayerOwner() != None )
+            CurMap = PlayerOwner().GetURLMap(False);
+        if ( CurMap != "" && MVRI != None )
+        {
+            for ( i = 0; i < MVRI.MapList.Length; i++ )
+            {
+                if ( MVRI.MapList[i].MapName ~= CurMap )
+                {
+                    Hook.SetMyMapVote(i, VoteVal);
+                    break;
+                }
+            }
+        }
     }
-    UpdateRateUI();
+    if ( RatingFilterMode != 0 )
+    {
+        // The filter may now hide the rated map. Keep it listed and selected,
+        // or the next LIKE/DISLIKE click would rate the current map instead.
+        KeepVisibleMap = GetSelectedMap();
+        ApplyFilterAndSort(True);
+    }
+    else
+        UpdateRateUI();
 }
 
 function bool AlignBK(Canvas C)
@@ -429,12 +481,14 @@ function GameTypeChanged(GUIComponent Sender)
     if ( GameTypeIndex > -1 )
     {
         CurrentGameConfigIdx = GameTypeIndex;
+        KeepVisibleMap = -1;
         ApplyFilterAndSort();
     }
 }
 
 function SearchTextChanged(GUIComponent Sender)
 {
+    KeepVisibleMap = -1;
     ApplyFilterAndSort();
 }
 
@@ -496,13 +550,46 @@ function bool ClearSearchClicked(GUIComponent Sender)
     return True;
 }
 
+function bool FilterButtonClicked(GUIComponent Sender)
+{
+    RatingFilterMode = (RatingFilterMode + 1) % 3;
+    KeepVisibleMap = -1;
+    UpdateFilterCaption();
+    ApplyFilterAndSort();
+    return True;
+}
+
+function UpdateFilterCaption()
+{
+    if ( b_Filter == None )
+        return;
+    switch ( RatingFilterMode )
+    {
+        case 0:
+            b_Filter.Caption = "Filter: All";
+            b_Filter.SetHint("Show all maps (click to filter to maps you liked)");
+            break;
+        case 1:
+            b_Filter.Caption = "Filter: Liked";
+            b_Filter.SetHint("Showing only maps you liked (click to show unrated maps)");
+            break;
+        case 2:
+            b_Filter.Caption = "Filter: Unrated";
+            b_Filter.SetHint("Showing only maps you haven't rated yet (click to show all)");
+            break;
+    }
+}
+
 function bool SortButtonClicked(GUIComponent Sender)
 {
+    local SHMapVoteClientPrefs Prefs;
+
     SortMode = (SortMode + 1) % 6;
     if ( SortMode == 5 && !ShowRatingTotals() )
         SortMode = 0; // no Sort: Likes without the totals
-    class'SHMapVoteClientPrefs'.default.CardSortMode = SortMode;
-    class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
+    Prefs = class'SHMapVoteClientPrefs'.static.Get();
+    Prefs.CardSortMode = SortMode;
+    Prefs.SaveConfig();
     UpdateSortCaption();
     ApplyFilterAndSort();
     return True;
@@ -521,38 +608,44 @@ function bool ColsButtonClicked(GUIComponent Sender)
 function bool ViewButtonClicked(GUIComponent Sender)
 {
     local int MapIndex;
+    local SHMapVoteClientPrefs Prefs;
 
     // Carry the map picked in the view being left over to the new one:
     // ApplyFilterAndSort keeps the grid's selection and SyncTextList selects
     // the same map in the list.
     MapIndex = GetSelectedMap();
     bListView = !bListView;
-    class'SHMapVoteClientPrefs'.default.bListView = bListView;
-    class'SHMapVoteClientPrefs'.static.StaticSaveConfig();
+    Prefs = class'SHMapVoteClientPrefs'.static.Get();
+    Prefs.bListView = bListView;
+    Prefs.SaveConfig();
     ApplyViewLayout();
     g_MapGrid.SetSelectedMapIndex(MapIndex);
     ApplyFilterAndSort();
     return True;
 }
 
-// Both views show the one-line vote summary at the top (UpdateVoteSummary) in
-// place of xVoting's vote tally strip, which InitComponent hides. Cards view
-// shows the card grid; List view brings back the stock text list.
+// Both views show the interactive active votes bar at the top in place of
+// xVoting's stock vote tally strip. Cards view shows the card grid; List view
+// brings back the text list.
 function ApplyViewLayout()
 {
     local float BarTop, ToolTop, ListTop, ListHeight;
 
-    BarTop = 0.078000; // below the vote summary line
-    ToolTop = BarTop + 0.071000;
-    ListTop = BarTop + 0.112000;
+    BarTop = 0.091000; // below the interactive active votes bar
+    ToolTop = BarTop + 0.066000;
+    ListTop = BarTop + 0.106000;
     ListHeight = 0.780000 - ListTop;
 
+    av_ActiveVotes.WinTop = 0.044000;
+    av_ActiveVotes.WinHeight = 0.042000;
     rb_RateBar.WinTop = BarTop;
+    rb_RateBar.WinHeight = 0.060000;
     if ( co_GameType != None )
         co_GameType.WinTop = ToolTop;
     l_SearchLabel.WinTop = ToolTop;
     eb_Search.WinTop = ToolTop;
     b_ClearSearch.WinTop = ToolTop;
+    b_Filter.WinTop = ToolTop;
     b_View.WinTop = ToolTop;
     b_Sort.WinTop = ToolTop;
     b_Cols.WinTop = ToolTop;
@@ -709,6 +802,10 @@ function HandleScrollBarChanged(int NewPos)
 // takes a double-click or Enter (HandleCardDoubleClicked).
 function HandleGridSelectionChanged(int MapIndex)
 {
+    // Another map picked: the map kept listed after rating it may go now. -1 is
+    // not a pick (SyncTextList clears the list before it selects the map again).
+    if ( MapIndex >= 0 && MapIndex != KeepVisibleMap )
+        KeepVisibleMap = -1;
     UpdateSelectedInfo(MapIndex);
     UpdateRateUI();
 }
@@ -868,15 +965,20 @@ function SortVisibleMaps()
     }
 }
 
-function ApplyFilterAndSort()
+function ApplyFilterAndSort(optional bool bKeepScroll)
 {
-    local int m, p, PrevSelectedMap;
+    local int m, p, PrevSelectedMap, KeepGridTop, KeepListTop;
     local array<string> PrefixList;
     local string Query, MapUpper;
     local bool bMatchPrefix;
 
     if ( MVRI == None )
         return;
+
+    KeepGridTop = g_MapGrid.TopRow;
+    KeepListTop = 0;
+    if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None )
+        KeepListTop = lb_MapListBox.List.Top;
 
     PrevSelectedMap = g_MapGrid.GetSelectedMapIndex();
     RatingsHook = class'SHMapVoteClientHook'.static.FindHook(PlayerOwner());
@@ -913,14 +1015,34 @@ function ApplyFilterAndSort()
                 continue;
         }
 
+        // The map just rated stays listed (see SubmitRate)
+        if ( m != KeepVisibleMap )
+        {
+            if ( RatingFilterMode == 1 && GetMyMapRating(RatingsHook, m) != 1 )
+                continue;
+            if ( RatingFilterMode == 2 && GetMyMapRating(RatingsHook, m) != 0 )
+                continue;
+        }
+
         g_MapGrid.VisibleMaps[g_MapGrid.VisibleMaps.Length] = m;
     }
 
     SortVisibleMaps();
-    g_MapGrid.TopRow = 0;
-    g_MapGrid.SetSelectedMapIndex(PrevSelectedMap);
-    g_MapGrid.SyncScrollBar();
-    SyncTextList();
+    if ( bKeepScroll )
+    {
+        g_MapGrid.SetTopRow(KeepGridTop);
+        g_MapGrid.SetSelectedMapIndex(PrevSelectedMap);
+        SyncTextList();
+        if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None )
+            lb_MapListBox.List.SetTopItem(KeepListTop);
+    }
+    else
+    {
+        g_MapGrid.TopRow = 0;
+        g_MapGrid.SetSelectedMapIndex(PrevSelectedMap);
+        g_MapGrid.SyncScrollBar();
+        SyncTextList();
+    }
 
     l_Count.Caption = string(g_MapGrid.VisibleMaps.Length) $ "/" $ string(TotalInGametype) $ " maps";
     UpdateVoteSummary();
@@ -928,63 +1050,88 @@ function ApplyFilterAndSort()
     UpdateRateUI(); // the selection may have changed (filtered out, or a view switch)
 }
 
-// One line with the maps that have the most votes, across all game types, shown in
-// both views in place of xVoting's vote strip. The cards and the text list show only
-// the game type picked in the filter.
+// Keep the interactive active votes bar synced with xVoting's live vote counts
 function UpdateVoteSummary()
 {
-    local array<int> Order;
-    local int i, j, Best, Tmp, MapIdx, GameIdx;
-    local string S;
-
-    if ( MVRI == None || l_VoteSummary == None )
+    if ( av_ActiveVotes == None )
         return;
-
-    for ( i = 0; i < MVRI.MapVoteCount.Length; i++ )
-    {
-        MapIdx = MVRI.MapVoteCount[i].MapIndex;
-        GameIdx = MVRI.MapVoteCount[i].GameConfigIndex;
-        if ( MVRI.MapVoteCount[i].VoteCount > 0 && MapIdx >= 0 && MapIdx < MVRI.MapList.Length
-          && GameIdx >= 0 && GameIdx < MVRI.GameConfig.Length )
-            Order[Order.Length] = i;
-    }
-
-    if ( Order.Length == 0 )
-    {
-        l_VoteSummary.Caption = "Map votes: none yet";
-        return;
-    }
-
-    S = "Map votes:";
-    for ( i = 0; i < Order.Length && i < 3; i++ )
-    {
-        // Move the next highest count to position i
-        Best = i;
-        for ( j = i + 1; j < Order.Length; j++ )
-        {
-            if ( MVRI.MapVoteCount[Order[j]].VoteCount > MVRI.MapVoteCount[Order[Best]].VoteCount )
-                Best = j;
-        }
-        Tmp = Order[i];
-        Order[i] = Order[Best];
-        Order[Best] = Tmp;
-
-        if ( i > 0 )
-            S $= "   |";
-        S $= "   " $ ShortText(MVRI.MapList[MVRI.MapVoteCount[Order[i]].MapIndex].MapName, 28)
-           $ " (" $ ShortText(MVRI.GameConfig[MVRI.MapVoteCount[Order[i]].GameConfigIndex].GameName, 18) $ "): "
-           $ string(MVRI.MapVoteCount[Order[i]].VoteCount);
-    }
-    if ( Order.Length > 3 )
-        S $= "   |   +" $ string(Order.Length - 3) $ " more";
-    l_VoteSummary.Caption = S;
+    av_ActiveVotes.SetVoteSource(MVRI, CurrentGameConfigIdx);
+    av_ActiveVotes.SetLocalVote(SeenMapVote, SeenGameVote);
 }
 
-static function string ShortText(string S, int MaxLen)
+function HandleActiveVoteSelected(int MapIdx, int GameIdx)
 {
-    if ( Len(S) <= MaxLen )
-        return S;
-    return Left(S, MaxLen - 3) $ "...";
+    local int ComboIdx;
+    local bool bNeedsRefilter;
+
+    if ( MVRI == None || MapIdx < 0 || MapIdx >= MVRI.MapList.Length )
+        return;
+
+    if ( GameIdx != CurrentGameConfigIdx && GameIdx >= 0 && GameIdx < MVRI.GameConfig.Length )
+    {
+        ComboIdx = co_GameType.MyComboBox.List.FindExtra(string(GameIdx));
+        if ( ComboIdx >= 0 )
+        {
+            co_GameType.SetIndex(ComboIdx);
+            CurrentGameConfigIdx = GameIdx;
+            KeepVisibleMap = -1;
+            bNeedsRefilter = True;
+        }
+    }
+
+    if ( bNeedsRefilter )
+        ApplyFilterAndSort();
+
+    g_MapGrid.SetSelectedMapIndex(MapIdx);
+    if ( g_MapGrid.GetSelectedMapIndex() != MapIdx && (eb_Search.GetText() != "" || RatingFilterMode != 0) )
+    {
+        eb_Search.SetText("");
+        RatingFilterMode = 0;
+        UpdateFilterCaption();
+        ApplyFilterAndSort();
+        g_MapGrid.SetSelectedMapIndex(MapIdx);
+    }
+
+    if ( bListView )
+        SyncTextList();
+    else
+        g_MapGrid.EnsureSelectedVisible(); // scroll to the card
+    UpdateSelectedInfo(MapIdx);
+    UpdateRateUI();
+}
+
+function HandleActiveVoteDoubleClicked(int MapIdx, int GameIdx)
+{
+    SendMapVoteFor(MapIdx, GameIdx);
+}
+
+function HandleActiveVotesMoreClicked()
+{
+    local MapVoteMultiColumnList L;
+
+    // Sort by Votes temporarily without overwriting the player's saved User.ini sort.
+    if ( bListView )
+    {
+        if ( lb_MapListBox != None && lb_MapListBox.List != None )
+        {
+            L = MapVoteMultiColumnList(lb_MapListBox.List);
+            if ( L != None )
+            {
+                L.SortColumn = 3;
+                L.SortDescending = False;
+                if ( SHMapVoteMapList(L) != None )
+                    SHMapVoteMapList(L).PrevSortColumn = 3;
+                SyncTextList();
+                L.SetTopItem(0);
+            }
+        }
+    }
+    else
+    {
+        SortMode = 4;
+        UpdateSortCaption();
+        ApplyFilterAndSort();
+    }
 }
 
 function UpdateMapVoteCount(int UpdatedIndex, bool bRemoved)
@@ -994,7 +1141,7 @@ function UpdateMapVoteCount(int UpdatedIndex, bool bRemoved)
     SyncServerVote(class'SHMapVoteClientHook'.static.FindHook(PlayerOwner()));
     UpdateVoteSummary();
     if ( SortMode == 4 && !bListView )
-        ApplyFilterAndSort();
+        ApplyFilterAndSort(True);
     else
     {
         if ( bListView && lb_MapListBox != None && lb_MapListBox.List != None
@@ -1030,10 +1177,34 @@ function Free()
     Super.Free();
 }
 
+function SendMapVoteFor(int MapIndex, int GameConfigIndex)
+{
+    local PlayerReplicationInfo PRI;
+
+    if ( MVRI == None || MapIndex < 0 || MapIndex >= MVRI.MapList.Length )
+        return;
+
+    PRI = PlayerOwner().PlayerReplicationInfo;
+    if ( PRI != None && PRI.bOnlySpectator && !PRI.bAdmin )
+    {
+        // xVoting ignores map votes from spectators, so say so here
+        l_SelectedInfo.Caption = class'xVotingHandler'.default.lmsgSpectatorsCantVote;
+    }
+    else if ( MVRI.MapList[MapIndex].bEnabled || (PRI != None && PRI.bAdmin) )
+    {
+        // The card and active votes chip mark your vote once the server records it (SyncServerVote)
+        MVRI.SendMapVote(MapIndex, GameConfigIndex);
+        UpdateSelectedInfo(MapIndex);
+    }
+    else
+    {
+        PlayerOwner().ClientMessage(lmsgMapDisabled);
+    }
+}
+
 function SendVote(GUIComponent Sender)
 {
-    local int MapIndex, GameConfigIndex;
-    local PlayerReplicationInfo PRI;
+    local int MapIndex;
 
     if ( Sender == lb_VoteCountListBox.List )
     {
@@ -1043,151 +1214,157 @@ function SendVote(GUIComponent Sender)
 
     MapIndex = GetSelectedMap();
     if ( MapIndex > -1 )
-    {
-        GameConfigIndex = CurrentGameConfigIdx;
-        PRI = PlayerOwner().PlayerReplicationInfo;
-        if ( PRI != None && PRI.bOnlySpectator && !PRI.bAdmin )
-        {
-            // xVoting ignores map votes from spectators, so say so here
-            l_SelectedInfo.Caption = class'xVotingHandler'.default.lmsgSpectatorsCantVote;
-        }
-        else if ( MVRI.MapList[MapIndex].bEnabled || (PRI != None && PRI.bAdmin) )
-        {
-            // The card is marked as your vote once the server has recorded it (SyncServerVote)
-            MVRI.SendMapVote(MapIndex, GameConfigIndex);
-            UpdateSelectedInfo(MapIndex);
-        }
-        else
-        {
-            PlayerOwner().ClientMessage(lmsgMapDisabled);
-        }
-    }
+        SendMapVoteFor(MapIndex, CurrentGameConfigIdx);
 }
 
 defaultproperties
 {
+    Begin Object Class=SHActiveVotesBar Name=ActiveVotesBar
+        WinLeft=0.020000
+        WinTop=0.044000
+        WinWidth=0.960000
+        WinHeight=0.042000
+        TabOrder=8
+        bBoundToParent=True
+        bScaleToParent=True
+    End Object
+    av_ActiveVotes=SHActiveVotesBar'SHMapVote_v5.SHMapVotingPage.ActiveVotesBar'
+
     Begin Object Class=SHMapRateBar Name=RateBar
         WinLeft=0.020000
-        WinTop=0.140000
+        WinTop=0.091000
         WinWidth=0.960000
-        WinHeight=0.064000
+        WinHeight=0.060000
         TabOrder=6
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    rb_RateBar=SHMapRateBar'SHMapVote_v3.SHMapVotingPage.RateBar'
+    rb_RateBar=SHMapRateBar'SHMapVote_v5.SHMapVotingPage.RateBar'
 
     Begin Object Class=GUILabel Name=SearchLabel
         Caption="Search:"
         TextColor=(R=220,G=228,B=242,A=255)
         TextAlign=TXTA_Left
-        WinLeft=0.330000
-        WinTop=0.211000
-        WinWidth=0.058000
+        WinLeft=0.281000
+        WinTop=0.157000
+        WinWidth=0.052000
         WinHeight=0.034000
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    l_SearchLabel=GUILabel'SHMapVote_v3.SHMapVotingPage.SearchLabel'
+    l_SearchLabel=GUILabel'SHMapVote_v5.SHMapVotingPage.SearchLabel'
 
     Begin Object Class=SHSearchEditBox Name=SearchEdit
         Hint="Type part of a map name to filter"
-        WinLeft=0.390000
-        WinTop=0.211000
-        WinWidth=0.165000
+        WinLeft=0.334000
+        WinTop=0.157000
+        WinWidth=0.140000
         WinHeight=0.034000
         TabOrder=1
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    eb_Search=SHSearchEditBox'SHMapVote_v3.SHMapVotingPage.SearchEdit'
+    eb_Search=SHSearchEditBox'SHMapVote_v5.SHMapVotingPage.SearchEdit'
 
     Begin Object Class=GUIButton Name=ClearSearchBtn
         Caption="X"
         Hint="Clear search filter"
-        WinLeft=0.558000
-        WinTop=0.211000
-        WinWidth=0.028000
+        WinLeft=0.476000
+        WinTop=0.157000
+        WinWidth=0.024000
         WinHeight=0.034000
         TabOrder=2
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_ClearSearch=GUIButton'SHMapVote_v3.SHMapVotingPage.ClearSearchBtn'
+    b_ClearSearch=GUIButton'SHMapVote_v5.SHMapVotingPage.ClearSearchBtn'
+
+    Begin Object Class=GUIButton Name=FilterBtn
+        Caption="Filter: All"
+        Hint="Show all maps (click to filter to maps you liked)"
+        WinLeft=0.504000
+        WinTop=0.157000
+        WinWidth=0.106000
+        WinHeight=0.034000
+        TabOrder=9
+        bBoundToParent=True
+        bScaleToParent=True
+    End Object
+    b_Filter=GUIButton'SHMapVote_v5.SHMapVotingPage.FilterBtn'
 
     Begin Object Class=GUIButton Name=ViewBtn
         Caption="List"
         Hint="Show a text list of maps"
-        WinLeft=0.589000
-        WinTop=0.211000
-        WinWidth=0.062000
+        WinLeft=0.614000
+        WinTop=0.157000
+        WinWidth=0.054000
         WinHeight=0.034000
         TabOrder=7
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_View=GUIButton'SHMapVote_v3.SHMapVotingPage.ViewBtn'
+    b_View=GUIButton'SHMapVote_v5.SHMapVotingPage.ViewBtn'
 
     Begin Object Class=GUIButton Name=SortBtn
         Caption="Sort: A-Z"
         Hint="Cycle sort order"
-        WinLeft=0.656000
-        WinTop=0.211000
-        WinWidth=0.145000
+        WinLeft=0.672000
+        WinTop=0.157000
+        WinWidth=0.130000
         WinHeight=0.034000
         TabOrder=3
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_Sort=GUIButton'SHMapVote_v3.SHMapVotingPage.SortBtn'
+    b_Sort=GUIButton'SHMapVote_v5.SHMapVotingPage.SortBtn'
 
     Begin Object Class=GUIButton Name=ColsBtn
         Caption="3 Col"
         Hint="Toggle 3 or 4 columns"
         WinLeft=0.806000
-        WinTop=0.211000
-        WinWidth=0.068000
+        WinTop=0.157000
+        WinWidth=0.064000
         WinHeight=0.034000
         TabOrder=4
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    b_Cols=GUIButton'SHMapVote_v3.SHMapVotingPage.ColsBtn'
+    b_Cols=GUIButton'SHMapVote_v5.SHMapVotingPage.ColsBtn'
 
     Begin Object Class=GUILabel Name=CountLabel
         Caption="0/0 maps"
         TextColor=(R=165,G=180,B=205,A=255)
         TextAlign=TXTA_Right
-        WinLeft=0.878000
-        WinTop=0.211000
-        WinWidth=0.102000
+        WinLeft=0.874000
+        WinTop=0.157000
+        WinWidth=0.106000
         WinHeight=0.034000
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    l_Count=GUILabel'SHMapVote_v3.SHMapVotingPage.CountLabel'
+    l_Count=GUILabel'SHMapVote_v5.SHMapVotingPage.CountLabel'
 
     Begin Object Class=SHMapCardGrid Name=MapCardGrid
         WinLeft=0.020000
-        WinTop=0.252000
+        WinTop=0.197000
         WinWidth=0.940000
-        WinHeight=0.528000
+        WinHeight=0.583000
         TabOrder=5
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    g_MapGrid=SHMapCardGrid'SHMapVote_v3.SHMapVotingPage.MapCardGrid'
+    g_MapGrid=SHMapCardGrid'SHMapVote_v5.SHMapVotingPage.MapCardGrid'
 
     Begin Object Class=GUIVertScrollBar Name=GridScrollBar
         Step=1
         WinLeft=0.962000
-        WinTop=0.252000
+        WinTop=0.197000
         WinWidth=0.018000
-        WinHeight=0.528000
+        WinHeight=0.583000
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    sb_Grid=GUIVertScrollBar'SHMapVote_v3.SHMapVotingPage.GridScrollBar'
+    sb_Grid=GUIVertScrollBar'SHMapVote_v5.SHMapVotingPage.GridScrollBar'
 
     Begin Object Class=GUILabel Name=SelectedInfoLabel
         Caption="Click a map card to select and rate it; double-click (or Enter/Submit) to vote for it"
@@ -1201,21 +1378,7 @@ defaultproperties
         bBoundToParent=True
         bScaleToParent=True
     End Object
-    l_SelectedInfo=GUILabel'SHMapVote_v3.SHMapVotingPage.SelectedInfoLabel'
-
-    Begin Object Class=GUILabel Name=VoteSummaryLabel
-        Caption="Map votes: none yet"
-        TextColor=(R=165,G=180,B=205,A=255)
-        TextAlign=TXTA_Left
-        FontScale=FNS_Small
-        WinLeft=0.020000
-        WinTop=0.046000
-        WinWidth=0.960000
-        WinHeight=0.028000
-        bBoundToParent=True
-        bScaleToParent=True
-    End Object
-    l_VoteSummary=GUILabel'SHMapVote_v3.SHMapVotingPage.VoteSummaryLabel'
+    l_SelectedInfo=GUILabel'SHMapVote_v5.SHMapVotingPage.SelectedInfoLabel'
 
     // xVoting's map list box with a Votes column (List view; ApplyViewLayout
     // places it)
@@ -1224,7 +1387,7 @@ defaultproperties
         HeaderColumnPerc(1)=0.160000
         HeaderColumnPerc(2)=0.160000
         HeaderColumnPerc(3)=0.160000
-        DefaultListClass="SHMapVote_v3.SHMapVoteMapList"
+        DefaultListClass="SHMapVote_v5.SHMapVoteMapList"
         bVisibleWhenEmpty=True
         OnCreateComponent=SHMapListBox.InternalOnCreateComponent
         StyleName="ServerBrowserGrid"
@@ -1236,7 +1399,7 @@ defaultproperties
         bScaleToParent=True
         OnRightClick=SHMapListBox.InternalOnRightClick
     End Object
-    lb_MapListBox=SHMapVoteMapListBox'SHMapVote_v3.SHMapVotingPage.SHMapListBox'
+    lb_MapListBox=SHMapVoteMapListBox'SHMapVote_v5.SHMapVotingPage.SHMapListBox'
 
     WinTop=0.030000
     WinLeft=0.060000
@@ -1251,5 +1414,6 @@ defaultproperties
     MaxPageWidth=0.960000
     MaxPageHeight=0.960000
     RateMapIdx=-1
+    KeepVisibleMap=-1
     OnOpen=SHMapVotingPage.InternalOnOpen
 }

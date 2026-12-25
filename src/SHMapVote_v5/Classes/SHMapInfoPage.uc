@@ -67,5 +67,5 @@ function ShowCardPicture(string MapName)
 
 defaultproperties
 {
-    NoPreviewImage=Texture'SHMapVote_v3.UI.NoPreviewTex'
+    NoPreviewImage=Texture'SHMapVote_v5.UI.NoPreviewTex'
 }

@@ -332,6 +332,19 @@ function DrawBadge(Canvas C, float X, float Y, string Text, byte BR, byte BG, by
     C.DrawTextClipped(Text, False);
 }
 
+function int GetMyMapRating(int MapIdx)
+{
+    local int V;
+
+    if ( RatingsHook == None )
+        return 0;
+    V = RatingsHook.GetMyMapVote(MapIdx);
+    if ( V == 0 && MVRI != None && MapIdx >= 0 && MapIdx < MVRI.MapList.Length
+      && MVRI.MapList[MapIdx].MapName ~= RatingsHook.CurrentMapName )
+        return RatingsHook.MyCurrentMapVote;
+    return V;
+}
+
 // A thumb icon and its count on a card's metadata line, in the colour of the
 // LIKE or DISLIKE button (grey for 0). Returns the width drawn.
 function float DrawRatingCount(Canvas C, float X, float Y, float Size, Texture Icon, int Count, byte R, byte G, byte B)
@@ -407,7 +420,8 @@ function bool InternalOnDraw(Canvas C)
     local float BW, TW, TH;
     local ResolvedPreview Prev;
     local float RX, RY, RightLimit, UpW, DownW;
-    local int Ups, Downs;
+    local int Ups, Downs, MyRating;
+    local float RBadgeW, RBadgeH, RBadgeX, RBadgeY, RIconS;
 
     // Hidden in List view. In testing the grid still drew over the list after
     // SetVisibility(False), so check here; True skips the default drawing too.
@@ -564,6 +578,33 @@ function bool InternalOnDraw(Canvas C)
                 DrawBadge(C, CardX + CachedCardW - BW - 6.0, CardY + 6.0, BadgeText, 59, 130, 246, 235, 255, 255, 255);
             }
 
+            // Personal Like / Dislike badge in bottom-right of thumbnail (never overlaps top badges)
+            MyRating = GetMyMapRating(MapIdx);
+            if ( MyRating == 1 || MyRating == -1 )
+            {
+                RBadgeW = 24.0;
+                RBadgeH = 22.0;
+                RIconS = 14.0;
+                RBadgeX = CardX + CachedCardW - RBadgeW - 6.0;
+                RBadgeY = CardY + CachedThumbH - RBadgeH - 5.0;
+                if ( MyRating == 1 )
+                {
+                    DrawSolidRect(C, RBadgeX, RBadgeY, RBadgeW, RBadgeH, 14, 78, 44, 235);
+                    DrawOutline(C, RBadgeX, RBadgeY, RBadgeW, RBadgeH, 1.0, 74, 222, 128, 255);
+                    C.SetDrawColor(110, 245, 160, 255);
+                    C.SetPos(RBadgeX + (RBadgeW - RIconS) * 0.5, RBadgeY + (RBadgeH - RIconS) * 0.5);
+                    C.DrawTileClipped(Texture'ThumbUpTex', RIconS, RIconS, 0, 0, Texture'ThumbUpTex'.USize, Texture'ThumbUpTex'.VSize);
+                }
+                else
+                {
+                    DrawSolidRect(C, RBadgeX, RBadgeY, RBadgeW, RBadgeH, 84, 22, 28, 230);
+                    DrawOutline(C, RBadgeX, RBadgeY, RBadgeW, RBadgeH, 1.0, 248, 113, 113, 215);
+                    C.SetDrawColor(255, 130, 130, 255);
+                    C.SetPos(RBadgeX + (RBadgeW - RIconS) * 0.5, RBadgeY + (RBadgeH - RIconS) * 0.5);
+                    C.DrawTileClipped(Texture'ThumbDownTex', RIconS, RIconS, 0, 0, Texture'ThumbDownTex'.USize, Texture'ThumbDownTex'.VSize);
+                }
+            }
+
             // Title line
             C.Font = TitleFont;
             MapName = TruncateToWidth(C, MVRI.MapList[MapIdx].MapName, CachedCardW - 14.0);
@@ -610,7 +651,7 @@ function bool InternalOnDraw(Canvas C)
                 }
             }
 
-            // Card border
+            // Card border (Selected > Your Vote > Hovered > Personal Liked/Disliked > Default)
             BorderThick = 1.0;
             if ( bSel )
             {
@@ -620,12 +661,22 @@ function bool InternalOnDraw(Canvas C)
             else if ( bMyVote )
             {
                 BorderThick = 2.0;
-                DrawOutline(C, CardX, CardY, CachedCardW, CachedCardH, BorderThick, 34, 197, 94, 235);
+                DrawOutline(C, CardX, CardY, CachedCardW, CachedCardH, BorderThick, 34, 197, 94, 245);
             }
             else if ( bHov )
             {
                 BorderThick = 1.5;
                 DrawOutline(C, CardX, CardY, CachedCardW, CachedCardH, BorderThick, 100, 155, 245, 220);
+            }
+            else if ( MyRating == 1 )
+            {
+                BorderThick = 1.5;
+                DrawOutline(C, CardX, CardY, CachedCardW, CachedCardH, BorderThick, 234, 179, 8, 185);
+            }
+            else if ( MyRating == -1 )
+            {
+                BorderThick = 1.0;
+                DrawOutline(C, CardX, CardY, CachedCardW, CachedCardH, BorderThick, 190, 68, 78, 170);
             }
             else
             {
@@ -792,8 +843,6 @@ function bool InternalOnKeyEvent(out byte Key, out byte State, float delta)
 
 function MoveSelection(int Delta)
 {
-    local int Row;
-
     if ( VisibleMaps.Length == 0 )
         return;
 
@@ -802,6 +851,18 @@ function MoveSelection(int Delta)
     else
         SelectedPos = Clamp(SelectedPos + Delta, 0, VisibleMaps.Length - 1);
 
+    EnsureSelectedVisible();
+    OnSelectionChanged(VisibleMaps[SelectedPos]);
+}
+
+// Scroll just enough to bring the selected card's row into view.
+function EnsureSelectedVisible()
+{
+    local int Row;
+
+    if ( SelectedPos < 0 || SelectedPos >= VisibleMaps.Length )
+        return;
+
     Row = SelectedPos / Max(1, NumCols);
     if ( Row < TopRow )
         TopRow = Row;
@@ -809,7 +870,6 @@ function MoveSelection(int Delta)
         TopRow = Row - Max(1, VisibleRows) + 1;
 
     SyncScrollBar();
-    OnSelectionChanged(VisibleMaps[SelectedPos]);
 }
 
 defaultproperties

@@ -13,23 +13,36 @@ $BundleRoot = $PSScriptRoot
 $BundleSys = Join-Path $BundleRoot "System"
 $BundleRedirect = Join-Path $BundleRoot "Redirect"
 
-$ActorLine = "ServerActors=SHMapVote_v3.SHMapVoteServerActor"
-$PackLines = @(
+$ActorLine = "ServerActors=SHMapVote_v5.SHMapVoteServerActor"
+$AllIniLines = @($ActorLine)
+# SHMapVoteServerActor puts its packages on the download list itself. Older
+# installers added these lines: install leaves them (harmless), uninstall removes them.
+$OldPackLines = @(
     "ServerPackages=SHMapPackBase",
-    "ServerPackages=SHMapVote_v3",
     "ServerPackages=SHMapPack_Bow_v2"
 )
-$AllIniLines = @($ActorLine) + $PackLines
+# Removed on install and on uninstall
 $LegacyIniLines = @(
     "ServerActors=SHMapVote_v1.SHMapVoteServerActor",
     "ServerPackages=SHMapVote_v1",
     "ServerPackages=SHMapPack_Bow_v1",
     "ServerActors=SHMapVote_v2.SHMapVoteServerActor",
-    "ServerPackages=SHMapVote_v2"
+    "ServerPackages=SHMapVote_v2",
+    "ServerActors=SHMapVote_v3.SHMapVoteServerActor",
+    "ServerPackages=SHMapVote_v3",
+    "ServerActors=SHMapVote_v4.SHMapVoteServerActor",
+    "ServerPackages=SHMapVote_v4",
+    "ServerActors=SHMapVote_v4b.SHMapVoteServerActor",
+    "ServerPackages=SHMapVote_v4b",
+    "ServerPackages=SHMapVote_v5"
 )
-$PkgFiles = @("SHMapPackBase.u", "SHMapVote_v3.u", "SHMapVote_v3.ucl", "SHMapPack_Bow_v2.u")
-$LegacyPkgFiles = @("SHMapVote_v1.u", "SHMapVote_v1.ucl", "SHMapPack_Bow_v1.u", "SHMapVote_v2.u", "SHMapVote_v2.ucl")
-$RedirectFiles = @("SHMapPackBase.u.uz2", "SHMapVote_v3.u.uz2", "SHMapPack_Bow_v2.u.uz2")
+$SettingsSec = "[Settings SHMapVoteSettings]"
+$RatingsSec = "[Ratings SHMapRatingsStore]"
+# Code packages whose settings and ratings sections can be migrated, newest first
+$OldCodePkgs = @("SHMapVote_v4", "SHMapVote_v3", "SHMapVote_v2")
+$PkgFiles = @("SHMapPackBase.u", "SHMapVote_v5.u", "SHMapVote_v5.ucl", "SHMapPack_Bow_v2.u")
+$LegacyPkgFiles = @("SHMapVote_v1.u", "SHMapVote_v1.ucl", "SHMapPack_Bow_v1.u", "SHMapVote_v2.u", "SHMapVote_v2.ucl", "SHMapVote_v3.u", "SHMapVote_v3.ucl", "SHMapVote_v4.u", "SHMapVote_v4.ucl", "SHMapVote_v4b.u", "SHMapVote_v4b.ucl")
+$RedirectFiles = @("SHMapPackBase.u.uz2", "SHMapVote_v5.u.uz2", "SHMapPack_Bow_v2.u.uz2")
 
 function Resolve-ServerDir {
     param([string]$InputDir, [string]$IniFile)
@@ -93,7 +106,7 @@ function Update-GameEngineIni {
     $removeSet = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($x in $LegacyIniLines) { [void]$removeSet.Add($x) }
     if ($RemoveMode) {
-        foreach ($x in $AllIniLines) { [void]$removeSet.Add($x) }
+        foreach ($x in ($AllIniLines + $OldPackLines)) { [void]$removeSet.Add($x) }
     }
 
     $flushEngine = {
@@ -159,9 +172,9 @@ function Update-GameEngineIni {
 
 Write-Host "==========================================" -ForegroundColor Cyan
 if ($Uninstall) {
-    Write-Host " SHMapVote v3 - Server Uninstall" -ForegroundColor Cyan
+    Write-Host " SHMapVote v4 - Server Uninstall" -ForegroundColor Cyan
 } else {
-    Write-Host " SHMapVote v3 - Server Installer" -ForegroundColor Cyan
+    Write-Host " SHMapVote v4 - Server Installer" -ForegroundColor Cyan
 }
 Write-Host "==========================================" -ForegroundColor Cyan
 
@@ -177,7 +190,7 @@ Write-Host "Target INI    : $TargetIni"
 if ($DryRun) { Write-Host "Mode          : DRY RUN (no files will be modified)" -ForegroundColor Yellow }
 
 if (-not $Yes -and -not $DryRun) {
-    $ActionWord = if ($Uninstall) { "uninstall SHMapVote_v3 from" } else { "install SHMapVote_v3 into" }
+    $ActionWord = if ($Uninstall) { "uninstall SHMapVote_v5 from" } else { "install SHMapVote_v5 into" }
     $Ans = Read-Host "Proceed to $ActionWord $TargetRoot ? [Y/n]"
     if ($Ans -ne "" -and $Ans -notmatch '^[Yy]') {
         Write-Host "Cancelled."
@@ -222,38 +235,48 @@ if (-not (Test-Path $TargetCfg)) {
     Write-Host "      Created default config -> $TargetCfg"
 } else {
     $cfgRaw = [System.IO.File]::ReadAllText($TargetCfg, [System.Text.Encoding]::GetEncoding(1252))
-    if ($cfgRaw -notmatch '\[SHMapVote_v3\.MutSHMapVote\]') {
+    if ($cfgRaw -notmatch '(?im)^\s*\[Settings SHMapVoteSettings\]') {
+        # Copy the newest old section's settings; the old section stays as it is
         $nl = if ($cfgRaw.Contains("`r`n")) { "`r`n" } else { "`n" }
-        if ($cfgRaw -match '(?im)^\[SHMapVote_v2\.MutSHMapVote\]') {
+        $srcSec = ""
+        foreach ($pkg in $OldCodePkgs) {
+            if ($cfgRaw -match "(?im)^\s*\[$pkg\.MutSHMapVote\]") {
+                $srcSec = "[$pkg.MutSHMapVote]"
+                break
+            }
+        }
+        if ($srcSec -ne "") {
             $lines = $cfgRaw -split "\r?\n"
-            $inV2 = $false
-            $v2Keys = New-Object System.Collections.Generic.List[string]
+            $inSrc = $false
+            $srcKeys = New-Object System.Collections.Generic.List[string]
             $hasShowTotals = $false
             foreach ($l in $lines) {
                 $t = $l.Trim()
                 if ($t -match '^\[.*\]$') {
-                    $inV2 = ($t -ieq "[SHMapVote_v2.MutSHMapVote]")
+                    $inSrc = ($t -ieq $srcSec)
                     continue
                 }
-                if ($inV2 -and $t -ne "") {
-                    $v2Keys.Add($l)
+                if ($inSrc -and $t -ne "") {
+                    $srcKeys.Add($l)
                     if ($t -match '(?i)^bShowRatingTotals=') { $hasShowTotals = $true }
                 }
             }
-            if (-not $hasShowTotals) { $v2Keys.Add("bShowRatingTotals=False") }
+            if (-not $hasShowTotals) { $srcKeys.Add("bShowRatingTotals=False") }
             if (-not $DryRun) {
                 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
                 Copy-Item -Path $TargetCfg -Destination "$TargetCfg.bak.$stamp" -Force
-                $addSec = $nl + "[SHMapVote_v3.MutSHMapVote]" + $nl + ([string]::Join($nl, $v2Keys)) + $nl
+                $addSec = $nl + $SettingsSec + $nl + ([string]::Join($nl, $srcKeys)) + $nl
                 [System.IO.File]::AppendAllText($TargetCfg, $addSec, [System.Text.Encoding]::GetEncoding(1252))
             }
-            Write-Host "      Migrated [SHMapVote_v2.MutSHMapVote] -> [SHMapVote_v3.MutSHMapVote] in SHMapVote.ini" -ForegroundColor Green
+            Write-Host "      Migrated $srcSec -> $SettingsSec in SHMapVote.ini" -ForegroundColor Green
         } else {
             if (-not $DryRun) {
-                $addSec = "${nl}[SHMapVote_v3.MutSHMapVote]${nl}PreviewPacks=SHMapPack_Bow_v2.BowPreviewPack${nl}DefaultColumns=3${nl}bAutoFocusSearch=True${nl}bShowRatingTotals=False${nl}"
+                $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+                Copy-Item -Path $TargetCfg -Destination "$TargetCfg.bak.$stamp" -Force
+                $addSec = "${nl}${SettingsSec}${nl}PreviewPacks=SHMapPack_Bow_v2.BowPreviewPack${nl}DefaultColumns=3${nl}bAutoFocusSearch=True${nl}bShowRatingTotals=False${nl}"
                 [System.IO.File]::AppendAllText($TargetCfg, $addSec, [System.Text.Encoding]::GetEncoding(1252))
             }
-            Write-Host "      Upgraded SHMapVote.ini with [SHMapVote_v3.MutSHMapVote]" -ForegroundColor Green
+            Write-Host "      Upgraded SHMapVote.ini with $SettingsSec" -ForegroundColor Green
         }
     } else {
         Write-Host "      Preserved existing config -> $TargetCfg" -ForegroundColor DarkGray
@@ -263,18 +286,28 @@ if (-not (Test-Path $TargetCfg)) {
 $TargetRatings = Join-Path $TargetSys "SHMapRatings.ini"
 if (Test-Path $TargetRatings) {
     $ratRaw = [System.IO.File]::ReadAllText($TargetRatings, [System.Text.Encoding]::GetEncoding(1252))
-    if ($ratRaw -match '(?im)^\[SHMapVote_v2\.SHMapRatingsStore\]' -and $ratRaw -notmatch '(?im)^\[SHMapVote_v3\.SHMapRatingsStore\]') {
+    $ratOld = ""
+    if ($ratRaw -notmatch '(?im)^\s*\[Ratings SHMapRatingsStore\]') {
+        foreach ($pkg in $OldCodePkgs) {
+            if ($ratRaw -match "(?im)^\s*\[$pkg\.SHMapRatingsStore\]") {
+                $ratOld = "[$pkg.SHMapRatingsStore]"
+                break
+            }
+        }
+    }
+    if ($ratOld -ne "") {
+        # Rename the newest old section's heading; older sections stay as they are
         if (-not $DryRun) {
             $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
             Copy-Item -Path $TargetRatings -Destination "$TargetRatings.bak.$stamp" -Force
             $ratNew = [System.Text.RegularExpressions.Regex]::Replace(
                 $ratRaw,
-                '(?im)^\[SHMapVote_v2\.SHMapRatingsStore\]',
-                '[SHMapVote_v3.SHMapRatingsStore]'
+                '(?im)^(\s*)' + [System.Text.RegularExpressions.Regex]::Escape($ratOld),
+                '${1}' + $RatingsSec
             )
             [System.IO.File]::WriteAllText($TargetRatings, $ratNew, [System.Text.Encoding]::GetEncoding(1252))
         }
-        Write-Host "      Migrated [SHMapVote_v2.SHMapRatingsStore] -> [SHMapVote_v3.SHMapRatingsStore] in SHMapRatings.ini" -ForegroundColor Green
+        Write-Host "      Migrated $ratOld -> $RatingsSec in SHMapRatings.ini" -ForegroundColor Green
     }
 }
 
@@ -305,4 +338,4 @@ if ($RedirectDir -ne "") {
     }
 }
 
-Write-Host "`nDone! Restart your UT2004 server to activate SHMapVote v3." -ForegroundColor Cyan
+Write-Host "`nDone! Restart your UT2004 server to activate SHMapVote v5." -ForegroundColor Cyan
