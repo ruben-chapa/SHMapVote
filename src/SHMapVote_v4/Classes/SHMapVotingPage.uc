@@ -1086,6 +1086,8 @@ function HandleActiveVoteSelected(int MapIdx, int GameIdx)
 
     if ( bListView )
         SyncTextList();
+    else
+        g_MapGrid.EnsureSelectedVisible(); // scroll to the card
     UpdateSelectedInfo(MapIdx);
     UpdateRateUI();
 }
