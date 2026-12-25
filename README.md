@@ -21,7 +21,7 @@ A drop-in visual thumbnail card-grid map picker, live search upgrade, and zero-b
 ## Server Admins: Download & Install (Beta Testing)
 1. Download **`SHMapVote_v4_ServerBundle.zip`** from the [Releases](https://github.com/ruben-chapa/SHMapVote/releases) page.
 2. Follow the 60-second Windows (`install.bat` / `install.ps1`) or Linux (`install.sh`) steps in [docs/README_ADMIN.md](docs/README_ADMIN.md).
-3. Includes automatic upgrade from `v1`/`v2`/`v3` and earlier `v4` builds (moving the `SHMapVote.ini` settings and `SHMapRatings.ini` ratings to their new sections automatically), 1-command rollback (`-Uninstall` / `--uninstall`), and timestamped INI backups.
+3. Includes automatic upgrade from `v1`/`v2`/`v3` and earlier `v4` builds (moving the `v2`–`v4` `SHMapVote.ini` settings and `SHMapRatings.ini` ratings to their new sections automatically; `v1` servers start with the default settings), 1-command rollback (`-Uninstall` / `--uninstall`), and timestamped INI backups.
 
 ---
 

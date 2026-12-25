@@ -282,6 +282,15 @@ Write-Host "Target Server : $TargetRoot"
 Write-Host "Target INI    : $TargetIni"
 if ($DryRun) {{ Write-Host "Mode          : DRY RUN" -ForegroundColor Yellow }}
 
+# Adding the section here would make the SHMapVote installer skip moving the old settings
+if (-not $Uninstall -and (-not (Test-Path $TargetSHIni) -or
+        [System.IO.File]::ReadAllText($TargetSHIni, [System.Text.Encoding]::GetEncoding(1252)) -notmatch '(?im)^\\s*\\[Settings SHMapVoteSettings\\]')) {{
+    Write-Host "System\\SHMapVote.ini is missing or has no [Settings SHMapVoteSettings] section." -ForegroundColor Red
+    Write-Host "Install or upgrade SHMapVote first (run its installer, or do the one-time hand upgrade" -ForegroundColor Red
+    Write-Host "in its README_ADMIN.md), then run this installer again. Nothing was changed." -ForegroundColor Red
+    exit 1
+}}
+
 if (-not $Yes -and -not $DryRun) {{
     $ans = Read-Host "Proceed? [Y/n]"
     if ($ans -ne "" -and $ans -notmatch '^[Yy]') {{ Write-Host "Cancelled."; exit 0 }}
@@ -311,22 +320,8 @@ if (-not $DryRun) {{ Copy-Item -Path $srcPkg -Destination $dstPkg -Force }}
 Write-Host "[1/3] Copied $PackFile -> $dstPkg" -ForegroundColor Green
 
 # No ServerPackages line: SHMapVoteServerActor puts every PreviewPacks package on the download list
-    if ( -not (Test-Path $TargetSHIni) ) {{
-        if ( -not $DryRun ) {{
-            $initCfg = @(
-                "[Settings SHMapVoteSettings]",
-                "PreviewPacks=SHMapPack_Bow_v2.BowPreviewPack",
-                $PreviewLine,
-                "DefaultColumns=3",
-                "bAutoFocusSearch=True"
-            ) -join "`r`n"
-            [System.IO.File]::WriteAllText($TargetSHIni, $initCfg + "`r`n", [System.Text.Encoding]::GetEncoding(1252))
-        }}
-        Write-Host "[2/3] Created SHMapVote.ini with $PreviewLine" -ForegroundColor Green
-    }} else {{
-        $bak2 = Update-IniSectionLine -IniPath $TargetSHIni -SectionHeader "[Settings SHMapVoteSettings]" -TargetLine $PreviewLine -RemoveMode $false -PreviewOnly ([bool]$DryRun)
-        Write-Host "[2/3] Updated SHMapVote.ini with $PreviewLine (backup: $bak2)" -ForegroundColor Green
-    }}
+$bak2 = Update-IniSectionLine -IniPath $TargetSHIni -SectionHeader "[Settings SHMapVoteSettings]" -TargetLine $PreviewLine -RemoveMode $false -PreviewOnly ([bool]$DryRun)
+Write-Host "[2/3] Updated SHMapVote.ini with $PreviewLine (backup: $bak2)" -ForegroundColor Green
 
 if ($RedirectDir -ne "") {{
     if (-not (Test-Path $RedirectDir) -and -not $DryRun) {{ New-Item -ItemType Directory -Force -Path $RedirectDir | Out-Null }}
@@ -411,6 +406,14 @@ echo "Target Server : $TARGET_ROOT"
 echo "Target INI    : $TARGET_INI"
 [[ "$DRY_RUN" -eq 1 ]] && echo "Mode          : DRY RUN"
 
+# Adding the section here would make the SHMapVote installer skip moving the old settings
+if [[ "$UNINSTALL" -eq 0 ]] && ! grep -qi '^[[:space:]]*\\[Settings SHMapVoteSettings\\]' "$TARGET_SH_INI" 2>/dev/null; then
+  echo "System/SHMapVote.ini is missing or has no [Settings SHMapVoteSettings] section." >&2
+  echo "Install or upgrade SHMapVote first (run its installer, or do the one-time hand upgrade" >&2
+  echo "in its README_ADMIN.md), then run this installer again. Nothing was changed." >&2
+  exit 1
+fi
+
 if [[ "$ASSUME_YES" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
   read -r -p "Proceed? [Y/n] " ans
   if [[ -n "$ans" && ! "$ans" =~ ^[Yy]$ ]]; then echo "Cancelled."; exit 0; fi
@@ -490,15 +493,8 @@ fi
 echo "[1/3] Copied $PACK_FILE -> $TARGET_SYS/$PACK_FILE"
 
 # No ServerPackages line: SHMapVoteServerActor puts every PreviewPacks package on the download list
-if [[ ! -f "$TARGET_SH_INI" ]]; then
-  if [[ "$DRY_RUN" -eq 0 ]]; then
-    printf "[Settings SHMapVoteSettings]\\nPreviewPacks=SHMapPack_Bow_v2.BowPreviewPack\\n%s\\nDefaultColumns=3\\nbAutoFocusSearch=True\\n" "$PREVIEW_LINE" > "$TARGET_SH_INI"
-  fi
-  echo "[2/3] Created SHMapVote.ini with $PREVIEW_LINE"
-else
-  patch_ini_line "$TARGET_SH_INI" "[Settings SHMapVoteSettings]" "$PREVIEW_LINE" 0
-  echo "[2/3] Updated SHMapVote.ini with $PREVIEW_LINE"
-fi
+patch_ini_line "$TARGET_SH_INI" "[Settings SHMapVoteSettings]" "$PREVIEW_LINE" 0
+echo "[2/3] Updated SHMapVote.ini with $PREVIEW_LINE"
 
 if [[ -n "$REDIRECT_DIR" ]]; then
   [[ "$DRY_RUN" -eq 0 ]] && mkdir -p "$REDIRECT_DIR"

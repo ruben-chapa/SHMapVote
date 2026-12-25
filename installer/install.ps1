@@ -267,6 +267,8 @@ if (-not (Test-Path $TargetCfg)) {
             Write-Host "      Migrated $srcSec -> $SettingsSec in SHMapVote.ini" -ForegroundColor Green
         } else {
             if (-not $DryRun) {
+                $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+                Copy-Item -Path $TargetCfg -Destination "$TargetCfg.bak.$stamp" -Force
                 $addSec = "${nl}${SettingsSec}${nl}PreviewPacks=SHMapPack_Bow_v2.BowPreviewPack${nl}DefaultColumns=3${nl}bAutoFocusSearch=True${nl}bShowRatingTotals=False${nl}"
                 [System.IO.File]::AppendAllText($TargetCfg, $addSec, [System.Text.Encoding]::GetEncoding(1252))
             }

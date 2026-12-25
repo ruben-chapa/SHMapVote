@@ -3,9 +3,10 @@
 ## Beta Testing Handoff — 60-Second Install (or Upgrade from `v1` / `v2` / `v3`)
 
 Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v4_ServerBundle.zip`.
-**No manual edits** to `[xVoting.xVotingHandler]`, `MapVoteHistory*.ini`, or server startup commands are required—`SHMapVote_v4.SHMapVoteServerActor` hooks stock `xVoting` automatically on every map and gametype. (Upgrading from `v1`/`v2`/`v3` or an earlier `v4` build removes legacy package references automatically and moves the settings in `SHMapVote.ini` and the ratings in `SHMapRatings.ini` to their new sections, with backups. Players keep `SHMapPack_Bow_v2` cached and only download the small `SHMapVote_v4` update.)
+**No manual edits** to `[xVoting.xVotingHandler]`, `MapVoteHistory*.ini`, or server startup commands are required—`SHMapVote_v4.SHMapVoteServerActor` hooks stock `xVoting` automatically on every map and gametype. (Upgrading from `v1`/`v2`/`v3` or an earlier `v4` build removes legacy package references automatically and moves the settings in `SHMapVote.ini` and the ratings in `SHMapRatings.ini` to their new sections, with backups; `v1` settings are not moved, so a `v1` server starts with the default settings. Players keep `SHMapPack_Bow_v2` cached and only download the small `SHMapVote_v4` update.)
 
 ### Windows Server
+Stop the server first: a running server re-saves `SHMapVote.ini` and `SHMapRatings.ini` from memory and can undo the upgrade.
 1. Unzip `SHMapVote_v4_ServerBundle.zip` anywhere.
 2. Double-click **`install.bat`** (or run in PowerShell):
    ```powershell
@@ -15,6 +16,7 @@ Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v4_
 3. Upload the files in **`Redirect\`** (`SHMapPackBase.u.uz2`, `SHMapVote_v4.u.uz2`, `SHMapPack_Bow_v2.u.uz2`) to your HTTP redirect (if not using `-RedirectDir`), and **restart the server**.
 
 ### Linux Server
+Stop the server first: a running server re-saves `SHMapVote.ini` and `SHMapRatings.ini` from memory and can undo the upgrade.
 1. Unzip `SHMapVote_v4_ServerBundle.zip` and `cd` into the extracted folder.
 2. Run:
    ```bash
@@ -71,7 +73,8 @@ Restart the server afterward and everything reverts cleanly to stock `xVoting` (
 ---
 
 ## Manual Install (If You Prefer Editing by Hand)
-1. Copy `System\SHMapPackBase.u`, `System\SHMapVote_v4.u`, `System\SHMapVote_v4.ucl`, `System\SHMapPack_Bow_v2.u`, and `System\SHMapVote.ini` to `<UT2004>/System/`.
+Stop the server first: a running server re-saves `SHMapVote.ini` and `SHMapRatings.ini` from memory and can undo your changes.
+1. Copy `System\SHMapPackBase.u`, `System\SHMapVote_v4.u`, `System\SHMapVote_v4.ucl`, `System\SHMapPack_Bow_v2.u`, and (first install only) `System\SHMapVote.ini` to `<UT2004>/System/`. Don't replace an existing `SHMapVote.ini`: it holds your settings.
 2. Upload `Redirect\SHMapPackBase.u.uz2`, `Redirect\SHMapVote_v4.u.uz2`, and `Redirect\SHMapPack_Bow_v2.u.uz2` to your HTTP redirect.
 3. Add this one line under `[Engine.GameEngine]` in `System/UT2004.ini`:
    ```ini
@@ -83,10 +86,10 @@ Restart the server afterward and everything reverts cleanly to stock `xVoting` (
 ### Upgrading by Hand from `v4` or Older (Once)
 Before this version, the settings and ratings sections were named after the code package (`SHMapVote_vN`), so they had to be moved on every update. This version uses fixed section names. With the server stopped:
 1. Back up `System/UT2004.ini`, `System/SHMapVote.ini` and `System/SHMapRatings.ini`.
-2. In `System/SHMapVote.ini`, rename the newest `[SHMapVote_vN.MutSHMapVote]` section (for example `[SHMapVote_v3.MutSHMapVote]`) to `[Settings SHMapVoteSettings]`.
-3. In `System/SHMapRatings.ini`, rename the newest `[SHMapVote_vN.SHMapRatingsStore]` section to `[Ratings SHMapRatingsStore]`.
-4. In `System/UT2004.ini`, replace the old `ServerActors=SHMapVote_vN.SHMapVoteServerActor` line with `ServerActors=SHMapVote_v4.SHMapVoteServerActor` and delete the `ServerPackages=SHMapVote_vN` line. The `ServerPackages=SHMapPackBase` and `ServerPackages=SHMapPack_Bow_v2` lines can stay; they are no longer needed.
-5. Copy the new files (steps 1 and 2 above), delete the old `SHMapVote_vN.u` and `SHMapVote_vN.ucl`, and start the server.
+2. In `System/SHMapVote.ini`, rename the newest `[SHMapVote_vN.MutSHMapVote]` section from `v2`, `v3` or `v4` (for example `[SHMapVote_v3.MutSHMapVote]`) to `[Settings SHMapVoteSettings]`. From `v1`, don't rename it (its `PreviewPacks=` line names `SHMapPack_Bow_v1`): copy the default `[Settings SHMapVoteSettings]` section from the bundle's `System\SHMapVote.ini` into the file instead.
+3. In `System/SHMapRatings.ini`, rename the newest `[SHMapVote_vN.SHMapRatingsStore]` section to `[Ratings SHMapRatingsStore]`. (From `v1` there is nothing to rename: ratings came in `v2`.)
+4. In `System/UT2004.ini`, replace the old `ServerActors=SHMapVote_vN.SHMapVoteServerActor` line with `ServerActors=SHMapVote_v4.SHMapVoteServerActor` and delete the `ServerPackages=SHMapVote_vN` line (from `v1`, also delete `ServerPackages=SHMapPack_Bow_v1`). The `ServerPackages=SHMapPackBase` and `ServerPackages=SHMapPack_Bow_v2` lines can stay; they are no longer needed.
+5. Copy only the new `.u` and `.ucl` files to `System/` and the `.uz2` files to your redirect (Manual Install steps 1 and 2 above); don't copy `SHMapVote.ini` over your existing one, or the settings you just moved are lost. Delete the old `SHMapVote_vN.u` and `SHMapVote_vN.ucl` (from `v1`, also `SHMapPack_Bow_v1.u`), and start the server.
 
 If the server log says `SHMapVote: no ratings in [Ratings SHMapRatingsStore] ...` although the server has ratings, step 3 was missed. Players' List/Cards and sort choices reset once with this version (they were saved under the old package name in each player's `User.ini`).
 

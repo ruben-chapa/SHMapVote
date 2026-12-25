@@ -39,7 +39,8 @@ Run this once on Silly Hats after uploading the `.uz2` redirect file and restart
 
 - [ ] **Redirect / Download Check:** A player who already joined during `beta.3` only downloads the small `SHMapVote_v4.u.uz2` (~85 KB) and does **not** re-download the 12 MB `SHMapPack_Bow_v2.u.uz2`.
 - [ ] **Upgrade Integrity:** Existing `System/SHMapVote.ini` settings (custom `PreviewPacks=`, `bShowRatingTotals=`) and `System/SHMapRatings.ini` player ratings carried over cleanly into `[Settings SHMapVoteSettings]` and `[Ratings SHMapRatingsStore]` (no `SHMapVote: no ratings in [Ratings SHMapRatingsStore]` line in the server log).
-- [ ] **Download List Without `ServerPackages`:** `[Engine.GameEngine]` in `UT2004.ini` has only `ServerActors=SHMapVote_v4.SHMapVoteServerActor` for SHMapVote, the server log shows `SHMapVote: added to the download list: SHMapPackBase, SHMapVote_v4, SHMapPack_Bow_v2`, and a player without the packages downloads all three and sees the map pictures.
+- [ ] **Download List Without `ServerPackages`:** `[Engine.GameEngine]` in `UT2004.ini` has exactly one `ServerActors=SHMapVote_v4.SHMapVoteServerActor` line and no `ServerPackages=SHMapVote_v*` lines (older `ServerPackages=SHMapPackBase` / `ServerPackages=SHMapPack_Bow_v2` lines may remain and are harmless), and a player without the packages downloads all three and sees the map pictures.
+- [ ] **Download List Log Line:** The server log shows `SHMapVote: added to the download list: SHMapPackBase, SHMapVote_v4, SHMapPack_Bow_v2` (followed by any add-on packs named in `PreviewPacks=`).
 - [ ] **Populated `ACTIVE VOTES:` Bar (Requires 2+ Players):**
   - Player A votes for Map 1 -> both players see Map 1's chip (blue border for Player B, emerald border for Player A) with count `1`.
   - Player B votes for Map 2 in a **different gametype** -> both players see both chips sorted highest-first, with the gametype name appended on the cross-gametype chip.

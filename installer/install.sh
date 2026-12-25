@@ -272,6 +272,8 @@ else
       echo "      Migrated $src_sec -> $SETTINGS_SEC in SHMapVote.ini"
     else
       if [[ "$DRY_RUN" -eq 0 ]]; then
+        stamp="$(date +%Y%m%d_%H%M%S)"
+        cp -p "$TARGET_SYS/SHMapVote.ini" "$TARGET_SYS/SHMapVote.ini.bak.${stamp}"
         printf '\n%s\nPreviewPacks=SHMapPack_Bow_v2.BowPreviewPack\nDefaultColumns=3\nbAutoFocusSearch=True\nbShowRatingTotals=False\n' "$SETTINGS_SEC" >> "$TARGET_SYS/SHMapVote.ini"
       fi
       echo "      Upgraded SHMapVote.ini with $SETTINGS_SEC"
