@@ -290,7 +290,7 @@ def main():
             if p.exists():
                 p.unlink()
         SH_INI.write_text(
-            f"[{PKG_NAME}.MutSHMapVote]\r\n"
+            "[Settings SHMapVoteSettings]\r\n"
             "PreviewPacks=SHMapPack_Bow_v2.BowPreviewPack\r\n"
             "DefaultColumns=3\r\n"
             "bAutoFocusSearch=True\r\n"
@@ -378,11 +378,16 @@ def main():
 
         run_session("PASS1_DEFAULT", pass1_actions)
 
+        print("\n=== DOWNLOAD LIST CHECK ===")
+        srv_txt = SRV_LOG.read_text(encoding="latin1", errors="ignore")
+        assert f"added to the download list: SHMapPackBase, {PKG_NAME}, SHMapPack_Bow_v2" in srv_txt, \
+            "SHMapVoteServerActor did not add its packages to the download list!"
+
         print("\n=== RATINGS INI CHECK ===")
         assert RATINGS_INI.exists(), "Missing System/SHMapRatings.ini!"
         ini_txt = RATINGS_INI.read_text(encoding="latin1")
         print(ini_txt)
-        assert f"[{PKG_NAME}.SHMapRatingsStore]" in ini_txt, "Wrong ratings INI section!"
+        assert "[Ratings SHMapRatingsStore]" in ini_txt, "Wrong ratings INI section!"
 
         print("=== RATINGS CSV CHECK ===")
         assert RATINGS_CSV.exists(), "Missing UserLogs/MapRatings_csv.txt!"
@@ -395,12 +400,12 @@ def main():
 
         # Verify Sort: Votes persisted in TEST_USER_INI check (reset back to A-Z above so check prefs section exists)
         u_after = TEST_USER_INI.read_text(encoding="latin1", errors="ignore")
-        assert f"[{PKG_NAME}.SHMapVoteClientPrefs]" in u_after, "Client prefs section not saved!"
+        assert "[Prefs SHMapVoteClientPrefs]" in u_after, "Client prefs section not saved!"
 
         # ---------- PASS 2: bShowRatingTotals=True ----------
         write_test_user_ini()
         SH_INI.write_text(
-            f"[{PKG_NAME}.MutSHMapVote]\r\n"
+            "[Settings SHMapVoteSettings]\r\n"
             "PreviewPacks=SHMapPack_Bow_v2.BowPreviewPack\r\n"
             "DefaultColumns=3\r\n"
             "bAutoFocusSearch=True\r\n"
