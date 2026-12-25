@@ -13,7 +13,7 @@ $BundleRoot = $PSScriptRoot
 $BundleSys = Join-Path $BundleRoot "System"
 $BundleRedirect = Join-Path $BundleRoot "Redirect"
 
-$ActorLine = "ServerActors=SHMapVote_v4.SHMapVoteServerActor"
+$ActorLine = "ServerActors=SHMapVote_v5.SHMapVoteServerActor"
 $AllIniLines = @($ActorLine)
 # SHMapVoteServerActor puts its packages on the download list itself. Older
 # installers added these lines: install leaves them (harmless), uninstall removes them.
@@ -30,15 +30,19 @@ $LegacyIniLines = @(
     "ServerPackages=SHMapVote_v2",
     "ServerActors=SHMapVote_v3.SHMapVoteServerActor",
     "ServerPackages=SHMapVote_v3",
-    "ServerPackages=SHMapVote_v4"
+    "ServerActors=SHMapVote_v4.SHMapVoteServerActor",
+    "ServerPackages=SHMapVote_v4",
+    "ServerActors=SHMapVote_v4b.SHMapVoteServerActor",
+    "ServerPackages=SHMapVote_v4b",
+    "ServerPackages=SHMapVote_v5"
 )
 $SettingsSec = "[Settings SHMapVoteSettings]"
 $RatingsSec = "[Ratings SHMapRatingsStore]"
 # Code packages whose settings and ratings sections can be migrated, newest first
 $OldCodePkgs = @("SHMapVote_v4", "SHMapVote_v3", "SHMapVote_v2")
-$PkgFiles = @("SHMapPackBase.u", "SHMapVote_v4.u", "SHMapVote_v4.ucl", "SHMapPack_Bow_v2.u")
-$LegacyPkgFiles = @("SHMapVote_v1.u", "SHMapVote_v1.ucl", "SHMapPack_Bow_v1.u", "SHMapVote_v2.u", "SHMapVote_v2.ucl", "SHMapVote_v3.u", "SHMapVote_v3.ucl")
-$RedirectFiles = @("SHMapPackBase.u.uz2", "SHMapVote_v4.u.uz2", "SHMapPack_Bow_v2.u.uz2")
+$PkgFiles = @("SHMapPackBase.u", "SHMapVote_v5.u", "SHMapVote_v5.ucl", "SHMapPack_Bow_v2.u")
+$LegacyPkgFiles = @("SHMapVote_v1.u", "SHMapVote_v1.ucl", "SHMapPack_Bow_v1.u", "SHMapVote_v2.u", "SHMapVote_v2.ucl", "SHMapVote_v3.u", "SHMapVote_v3.ucl", "SHMapVote_v4.u", "SHMapVote_v4.ucl", "SHMapVote_v4b.u", "SHMapVote_v4b.ucl")
+$RedirectFiles = @("SHMapPackBase.u.uz2", "SHMapVote_v5.u.uz2", "SHMapPack_Bow_v2.u.uz2")
 
 function Resolve-ServerDir {
     param([string]$InputDir, [string]$IniFile)
@@ -186,7 +190,7 @@ Write-Host "Target INI    : $TargetIni"
 if ($DryRun) { Write-Host "Mode          : DRY RUN (no files will be modified)" -ForegroundColor Yellow }
 
 if (-not $Yes -and -not $DryRun) {
-    $ActionWord = if ($Uninstall) { "uninstall SHMapVote_v4 from" } else { "install SHMapVote_v4 into" }
+    $ActionWord = if ($Uninstall) { "uninstall SHMapVote_v5 from" } else { "install SHMapVote_v5 into" }
     $Ans = Read-Host "Proceed to $ActionWord $TargetRoot ? [Y/n]"
     if ($Ans -ne "" -and $Ans -notmatch '^[Yy]') {
         Write-Host "Cancelled."
@@ -334,4 +338,4 @@ if ($RedirectDir -ne "") {
     }
 }
 
-Write-Host "`nDone! Restart your UT2004 server to activate SHMapVote v4." -ForegroundColor Cyan
+Write-Host "`nDone! Restart your UT2004 server to activate SHMapVote v5." -ForegroundColor Cyan

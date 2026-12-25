@@ -1,4 +1,4 @@
-"""Full automated QA regression suite for SHMapVote_v4.
+"""Full automated QA regression suite for SHMapVote_v5.
 
 Pass 1 (default bShowRatingTotals=False):
   - Cards view personal Like/Dislike badges + gold/crimson borders
@@ -34,7 +34,7 @@ SH_INI = SYS / "SHMapVote.ini"
 RATINGS_INI = SYS / "SHMapRatings.ini"
 RATINGS_CSV = USERLOGS / "MapRatings_csv.txt"
 
-PKG_NAME = "SHMapVote_v4"
+PKG_NAME = "SHMapVote_v5"
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
@@ -226,10 +226,18 @@ def run_session(label: str, action_fn):
         "CTF-Chrome?game=XGame.xCTFGame",
         "INI=SHMapVote_TestServer.ini",
         "-FORCELOGFLUSH",
-        f"-log={SRV_LOG.name}",
     ]
     print(f"\n[{label}] Starting server:", " ".join(srv_cmd))
-    srv = subprocess.Popen(srv_cmd, cwd=str(SYS), creationflags=subprocess.CREATE_NO_WINDOW)
+    # On Windows, UCC.exe server writes its log output to stdout while leaving
+    # the LOG= file empty if terminated abruptly; capture stdout directly.
+    srv_log_f = open(SRV_LOG, "wb")
+    srv = subprocess.Popen(
+        srv_cmd,
+        cwd=str(SYS),
+        stdout=srv_log_f,
+        stderr=subprocess.STDOUT,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
     cli = None
     try:
         time.sleep(2.5)
@@ -277,6 +285,7 @@ def run_session(label: str, action_fn):
                 srv.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 srv.kill()
+        srv_log_f.close()
 
     check_client_log(label)
 

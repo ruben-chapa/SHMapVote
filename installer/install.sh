@@ -98,7 +98,7 @@ patch_ini() {
 
   awk -v remove_mode="$remove_mode" '
     BEGIN {
-      req[1] = "ServerActors=SHMapVote_v4.SHMapVoteServerActor"
+      req[1] = "ServerActors=SHMapVote_v5.SHMapVoteServerActor"
       nreq = 1
       # SHMapVoteServerActor puts its packages on the download list itself. Older
       # installers added these lines: install leaves them (harmless), uninstall removes them.
@@ -113,8 +113,12 @@ patch_ini() {
       leg[5] = "ServerPackages=SHMapVote_v2"
       leg[6] = "ServerActors=SHMapVote_v3.SHMapVoteServerActor"
       leg[7] = "ServerPackages=SHMapVote_v3"
-      leg[8] = "ServerPackages=SHMapVote_v4"
-      nleg = 8
+      leg[8] = "ServerActors=SHMapVote_v4.SHMapVoteServerActor"
+      leg[9] = "ServerPackages=SHMapVote_v4"
+      leg[10] = "ServerActors=SHMapVote_v4b.SHMapVoteServerActor"
+      leg[11] = "ServerPackages=SHMapVote_v4b"
+      leg[12] = "ServerPackages=SHMapVote_v5"
+      nleg = 12
       in_eng = 0
       found_eng = 0
       eol = "\n"
@@ -193,9 +197,9 @@ patch_ini() {
   fi
 }
 
-PKG_FILES=("SHMapPackBase.u" "SHMapVote_v4.u" "SHMapVote_v4.ucl" "SHMapPack_Bow_v2.u")
-LEGACY_PKG_FILES=("SHMapVote_v1.u" "SHMapVote_v1.ucl" "SHMapPack_Bow_v1.u" "SHMapVote_v2.u" "SHMapVote_v2.ucl" "SHMapVote_v3.u" "SHMapVote_v3.ucl")
-REDIR_FILES=("SHMapPackBase.u.uz2" "SHMapVote_v4.u.uz2" "SHMapPack_Bow_v2.u.uz2")
+PKG_FILES=("SHMapPackBase.u" "SHMapVote_v5.u" "SHMapVote_v5.ucl" "SHMapPack_Bow_v2.u")
+LEGACY_PKG_FILES=("SHMapVote_v1.u" "SHMapVote_v1.ucl" "SHMapPack_Bow_v1.u" "SHMapVote_v2.u" "SHMapVote_v2.ucl" "SHMapVote_v3.u" "SHMapVote_v3.ucl" "SHMapVote_v4.u" "SHMapVote_v4.ucl" "SHMapVote_v4b.u" "SHMapVote_v4b.ucl")
+REDIR_FILES=("SHMapPackBase.u.uz2" "SHMapVote_v5.u.uz2" "SHMapPack_Bow_v2.u.uz2")
 SETTINGS_SEC="[Settings SHMapVoteSettings]"
 RATINGS_SEC="[Ratings SHMapRatingsStore]"
 # Code packages whose settings and ratings sections can be migrated, newest first
@@ -339,4 +343,4 @@ else
 fi
 
 echo ""
-echo "Done! Restart your UT2004 server to activate SHMapVote v4."
+echo "Done! Restart your UT2004 server to activate SHMapVote v5."

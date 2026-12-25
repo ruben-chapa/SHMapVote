@@ -29,6 +29,10 @@ event PreBeginPlay()
         Dot = InStr(Pkg, ".");
         if ( Dot >= 0 )
             Pkg = Left(Pkg, Dot);
+        while ( Left(Pkg, 1) == " " )
+            Pkg = Mid(Pkg, 1);
+        while ( Right(Pkg, 1) == " " )
+            Pkg = Left(Pkg, Len(Pkg) - 1);
         if ( Pkg == "" )
             continue;
         for ( j = 0; j < Pkgs.Length; j++ )
@@ -82,7 +86,7 @@ function TryRegisterMutator()
         return;
     }
 
-    Level.Game.AddMutator("SHMapVote_v4.MutSHMapVote", False);
+    Level.Game.AddMutator(string(Class.Outer.Name) $ ".MutSHMapVote", False);
     foreach DynamicActors(class'MutSHMapVote', Existing)
     {
         bRegistered = True;

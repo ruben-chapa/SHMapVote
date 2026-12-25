@@ -163,7 +163,7 @@ def main():
         "[Engine.GameEngine]",
         {},
         append_lines=[
-            "ServerActors=SHMapVote_v4.SHMapVoteServerActor",
+            "ServerActors=SHMapVote_v5.SHMapVoteServerActor",
         ],
     )
     srv_text = replace_section(
@@ -189,7 +189,7 @@ def main():
             "bMatchSetup=False",
             "KickPercent=51",
             "bAnonymousKicking=True",
-            "MapListLoaderType=SHMapVote_v4.SHTestMapListLoader",
+            "MapListLoaderType=SHMapVote_v5.SHTestMapListLoader",
             "ServerNumber=99",
             "CurrentGameConfig=0",
         ],
@@ -199,9 +199,9 @@ def main():
         "TestMaps=DM-Deck17",
         "TestMaps=DM-Antalus",
     ]
-    srv_text = replace_section(srv_text, "[SHMapVote_v4.SHTestMapListLoader]", test_maps)
+    srv_text = replace_section(srv_text, "[SHMapVote_v5.SHTestMapListLoader]", test_maps)
 
-    assert "ServerActors=SHMapVote_v4.SHMapVoteServerActor" in srv_text, "Missing ServerActors=SHMapVote_v4.SHMapVoteServerActor"
+    assert "ServerActors=SHMapVote_v5.SHMapVoteServerActor" in srv_text, "Missing ServerActors=SHMapVote_v5.SHMapVoteServerActor"
     assert "serverpackages=shmap" not in srv_text.lower(), "Test server INI still has SHMap ServerPackages lines"
 
     srv_ini_path = SYS / "SHMapVote_TestServer.ini"

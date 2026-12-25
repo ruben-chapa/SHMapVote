@@ -650,8 +650,8 @@ def main() -> int:
             elif low_l.startswith("editpackages=shmappackbase"):
                 if (root / "SHMapPackBase" / "Classes").is_dir():
                     addon_make_lines.append(line)
-            elif low_l.startswith("editpackages=shmapvote_v4"):
-                if (root / "SHMapVote_v4" / "Classes").is_dir():
+            elif low_l.startswith("editpackages=shmapvote_v5"):
+                if (root / "SHMapVote_v5" / "Classes").is_dir():
                     addon_make_lines.append(line)
             else:
                 addon_make_lines.append(line)
