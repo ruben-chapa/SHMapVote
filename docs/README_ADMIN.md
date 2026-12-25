@@ -3,7 +3,7 @@
 ## Beta Testing Handoff — 60-Second Install (or Upgrade from `v1` / `v2` / `v3`)
 
 Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v4_ServerBundle.zip`.
-**No manual edits** to `[xVoting.xVotingHandler]`, `MapVoteHistory*.ini`, or server startup commands are required—`SHMapVote_v4.SHMapVoteServerActor` hooks stock `xVoting` automatically on every map and gametype. (Upgrading from `v1`/`v2`/`v3` removes legacy package references automatically and migrates `SHMapVote.ini` and `SHMapRatings.ini` with backups. Players keep `SHMapPack_Bow_v2` cached and only download the small `SHMapVote_v4` update.)
+**No manual edits** to `[xVoting.xVotingHandler]`, `MapVoteHistory*.ini`, or server startup commands are required—`SHMapVote_v4.SHMapVoteServerActor` hooks stock `xVoting` automatically on every map and gametype. (Upgrading from `v1`/`v2`/`v3` or an earlier `v4` build removes legacy package references automatically and moves the settings in `SHMapVote.ini` and the ratings in `SHMapRatings.ini` to their new sections, with backups. Players keep `SHMapPack_Bow_v2` cached and only download the small `SHMapVote_v4` update.)
 
 ### Windows Server
 1. Unzip `SHMapVote_v4_ServerBundle.zip` anywhere.
@@ -38,7 +38,7 @@ Everything is pre-compiled, compressed, and self-contained inside `SHMapVote_v4_
   - Votes are deduplicated per map by `PlayerIDHash` (players can flip between Up and Down without inflating `UniqueRaters`).
   - By default, community scores are **hidden** from players and there is **no** "Top Rated" sort option, keeping map voting unbiased.
 - **Optional: show like/dislike totals to players (off by default):**
-  - With the server stopped, set `bShowRatingTotals=True` under `[SHMapVote_v4.MutSHMapVote]` in `System/SHMapVote.ini` (the mutator adds the line, set to `False`, on its first map).
+  - With the server stopped, set `bShowRatingTotals=True` under `[Settings SHMapVoteSettings]` in `System/SHMapVote.ini` (the mutator adds the line, set to `False`, on its first map).
   - Players then see each map's likes and dislikes: `Likes` / `Dislikes` columns after `Votes` in the vote window's List view (click a heading to sort), thumb counts on the map cards, a `Sort: Likes` option, and the counts on the selected-map line. Totals update for everyone when someone rates a map.
   - With `False`, the server never sends the totals to players.
 - **Persistence & CSV Export:**
@@ -73,14 +73,25 @@ Restart the server afterward and everything reverts cleanly to stock `xVoting` (
 ## Manual Install (If You Prefer Editing by Hand)
 1. Copy `System\SHMapPackBase.u`, `System\SHMapVote_v4.u`, `System\SHMapVote_v4.ucl`, `System\SHMapPack_Bow_v2.u`, and `System\SHMapVote.ini` to `<UT2004>/System/`.
 2. Upload `Redirect\SHMapPackBase.u.uz2`, `Redirect\SHMapVote_v4.u.uz2`, and `Redirect\SHMapPack_Bow_v2.u.uz2` to your HTTP redirect.
-3. Add these 4 lines under `[Engine.GameEngine]` in `System/UT2004.ini` (and remove any `v1`/`v2`/`v3` lines):
+3. Add this one line under `[Engine.GameEngine]` in `System/UT2004.ini`:
    ```ini
    ServerActors=SHMapVote_v4.SHMapVoteServerActor
-   ServerPackages=SHMapPackBase
-   ServerPackages=SHMapVote_v4
-   ServerPackages=SHMapPack_Bow_v2
    ```
+   No `ServerPackages=` lines are needed: on every map the ServerActor puts `SHMapPackBase`, `SHMapVote_v4` and each package named in a `PreviewPacks=` line on the download list itself (the server log shows `SHMapVote: added to the download list: ...`).
 4. Restart the server.
+
+### Upgrading by Hand from `v4` or Older (Once)
+Before this version, the settings and ratings sections were named after the code package (`SHMapVote_vN`), so they had to be moved on every update. This version uses fixed section names. With the server stopped:
+1. Back up `System/UT2004.ini`, `System/SHMapVote.ini` and `System/SHMapRatings.ini`.
+2. In `System/SHMapVote.ini`, rename the newest `[SHMapVote_vN.MutSHMapVote]` section (for example `[SHMapVote_v3.MutSHMapVote]`) to `[Settings SHMapVoteSettings]`.
+3. In `System/SHMapRatings.ini`, rename the newest `[SHMapVote_vN.SHMapRatingsStore]` section to `[Ratings SHMapRatingsStore]`.
+4. In `System/UT2004.ini`, replace the old `ServerActors=SHMapVote_vN.SHMapVoteServerActor` line with `ServerActors=SHMapVote_v4.SHMapVoteServerActor` and delete the `ServerPackages=SHMapVote_vN` line. The `ServerPackages=SHMapPackBase` and `ServerPackages=SHMapPack_Bow_v2` lines can stay; they are no longer needed.
+5. Copy the new files (steps 1 and 2 above), delete the old `SHMapVote_vN.u` and `SHMapVote_vN.ucl`, and start the server.
+
+If the server log says `SHMapVote: no ratings in [Ratings SHMapRatingsStore] ...` although the server has ratings, step 3 was missed. Players' List/Cards and sort choices reset once with this version (they were saved under the old package name in each player's `User.ini`).
+
+### Future Updates
+Each update still gets a new code package name (`SHMapVote_v5`, ...), so players with an old copy never see a package version mismatch. To update by hand: copy the new `.u` and `.ucl` to `System/` and the new `.uz2` to your redirect, change the one `ServerActors=` line to the new package name, and delete the old `.u` and `.ucl`. Settings, ratings and players' view and sort choices carry over.
 
 ---
 
@@ -94,4 +105,4 @@ Restart the server afterward and everything reverts cleanly to stock `xVoting` (
     ```
   - **Option B — Drop new `.ut2`, `.ut2.uz2`, or `.png`/`.jpg` overrides:**
     Drop files into `Tools\AddMaps\` and double-click **`Tools\add_maps.bat`**.
-  - Both options output **`Tools\out\SHMapPack_Addon_vN_Bundle.zip`** with its own `install.bat` / `install.ps1` / `install.sh`. Players won't have to re-download `SHMapPack_Bow_v2` (or `SHMapPackBase`, which also prevents re-downloading `SHMapPack_Bow_v2` on future `SHMapVote_v3+` updates!).
+  - Both options output **`Tools\out\SHMapPack_Addon_vN_Bundle.zip`** with its own `install.bat` / `install.ps1` / `install.sh`, which adds the pack's `PreviewPacks=` line under `[Settings SHMapVoteSettings]` in `System/SHMapVote.ini` (no `ServerPackages=` line needed). Players won't have to re-download `SHMapPack_Bow_v2` (or `SHMapPackBase`, which also prevents re-downloading `SHMapPack_Bow_v2` on future `SHMapVote_v3+` updates!).
